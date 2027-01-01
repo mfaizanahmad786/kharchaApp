@@ -1,0 +1,17 @@
+<!-- The month dial from Home, with one day lit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path
+        android:strokeColor="#FF8C90FF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:pathData="M159.53,86.04L163.15,72.52M174.00,92.04L181.00,79.91M186.43,101.57L196.33,91.67M195.96,114.00L208.09,107.00M201.96,128.47L215.48,124.85M204.00,144.00L218.00,144.00M201.96,159.53L215.48,163.15M195.96,174.00L208.09,181.00M186.43,186.43L196.33,196.33M174.00,195.96L181.00,208.09M159.53,201.96L163.15,215.48M144.00,204.00L144.00,218.00M128.47,201.96L124.85,215.48M114.00,195.96L107.00,208.09M101.57,186.43L91.67,196.33M92.04,174.00L79.91,181.00M86.04,159.53L72.52,163.15M84.00,144.00L70.00,144.00M86.04,128.47L72.52,124.85M92.04,114.00L79.91,107.00M101.57,101.57L91.67,91.67M114.00,92.04L107.00,79.91M128.47,86.04L124.85,72.52" />
+    <path
+        android:strokeColor="#FFD8F84E"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:pathData="M144.00,84.00L144.00,66.00" />
+</vector>

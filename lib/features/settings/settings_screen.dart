@@ -3,209 +3,202 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/utils/money.dart';
-import '../../core/widgets/amount_text.dart';
+import '../../core/theme/app_palette.dart';
+import '../../core/utils/app_date.dart';
+import '../../core/widgets/confirm_dialog.dart';
+import '../../core/widgets/screen_title.dart';
+import '../../core/widgets/text_prompt_dialog.dart';
+import '../../data/reminders/bill_reminders.dart';
 import '../../providers/providers.dart';
+import '../../providers/reminders_controller.dart';
 import '../../providers/security_controller.dart';
 import '../lock/pin_setup_sheet.dart';
 import '../shell/bottom_nav.dart';
+import 'backup_actions.dart';
 import 'manage_screens.dart';
 import 'widgets/settings_tiles.dart';
-import '../../core/theme/app_palette.dart';
-import '../../core/widgets/text_prompt_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  static Future<void> open(BuildContext context) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final settings = ref.watch(settingsProvider);
+    final controller = ref.read(settingsProvider.notifier);
+    final reminders = ref.watch(remindersProvider).value;
     final security = ref.watch(securityProvider).value ?? SecurityState.unknown;
-    final balance = ref.watch(balanceProvider).value ?? 0;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
+      value: (p.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
         backgroundColor: p.scaffold,
         body: SafeArea(
           bottom: false,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              20,
-              10,
-              20,
-              kNavBarScrollPadding,
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, kNavBarScrollPadding),
             children: [
-              Text(
-                'Settings',
-                style: Theme.of(context).textTheme.headlineMedium,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  tooltip: 'Back',
+                  color: p.ink,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
               ),
-              const SizedBox(height: 20),
-              _ProfileCard(
-                name: settings.userName,
-                balance: balance,
-                onEdit: () => _editName(context, ref, settings.userName),
-              ),
-              const SizedBox(height: 24),
-
+              const ScreenTitle('Settings'),
+              const SizedBox(height: 14),
+              const _BackupCard(),
               SettingsGroup(
-                title: 'Preferences',
                 children: [
-                  SettingsChoice(
-                    icon: Icons.contrast_rounded,
-                    iconColor: AppColors.brand,
-                    title: 'Appearance',
-                    subtitle: switch (settings.themeMode) {
-                      ThemeMode.light => 'Always light',
-                      ThemeMode.dark => 'Always dark',
-                      ThemeMode.system => 'Following your phone',
-                    },
-                    labels: const ['System', 'Light', 'Dark'],
-                    index: ThemeMode.values.indexOf(settings.themeMode),
-                    onChanged: (i) => ref
-                        .read(settingsProvider.notifier)
-                        .setThemeMode(ThemeMode.values[i]),
-                  ),
-                  SettingsSwitch(
-                    icon: Icons.visibility_off_rounded,
-                    iconColor: AppColors.catIndigo,
-                    title: 'Hide amounts',
-                    subtitle: 'Mask every figure on screen',
-                    value: settings.hideAmounts,
-                    onChanged: (v) =>
-                        ref.read(settingsProvider.notifier).setHideAmounts(v),
-                  ),
-                  SettingsSwitch(
-                    icon: Icons.notifications_active_rounded,
-                    iconColor: AppColors.warning,
-                    title: 'Budget alerts',
-                    subtitle: 'Warn me as a budget nears its limit',
-                    value: settings.budgetAlerts,
-                    onChanged: (v) =>
-                        ref.read(settingsProvider.notifier).setBudgetAlerts(v),
-                  ),
                   SettingsTile(
-                    icon: Icons.payments_rounded,
-                    iconColor: p.income,
-                    title: 'Currency',
-                    subtitle: 'Pakistani Rupee ($kCurrencySymbol)',
+                    title: 'Restore a backup',
+                    onTap: () => restoreBackup(context, ref),
                   ),
                 ],
               ),
-              const SizedBox(height: 22),
-
               SettingsGroup(
-                title: 'Security',
-                children: [
-                  SettingsSwitch(
-                    icon: Icons.lock_rounded,
-                    iconColor: AppColors.brand,
-                    title: 'App lock',
-                    subtitle: security.lockEnabled
-                        ? 'A PIN is required to open Kharcha'
-                        : 'Protect Kharcha with a PIN',
-                    value: security.lockEnabled,
-                    onChanged: (v) => _toggleLock(context, ref, v),
-                  ),
-                  SettingsSwitch(
-                    icon: Icons.fingerprint_rounded,
-                    iconColor: AppColors.catTeal,
-                    title: 'Unlock with biometrics',
-                    subtitle: security.biometricAvailable
-                        ? 'Use your fingerprint or face instead of the PIN'
-                        : 'No biometrics enrolled on this device',
-                    value: security.biometricEnabled,
-                    onChanged:
-                        security.lockEnabled && security.biometricAvailable
-                        ? (v) => ref
-                              .read(securityProvider.notifier)
-                              .setBiometricEnabled(v)
-                        : null,
-                  ),
-                  SettingsTile(
-                    icon: Icons.password_rounded,
-                    iconColor: AppColors.catBlue,
-                    title: 'Change PIN',
-                    onTap: security.lockEnabled
-                        ? () =>
-                              PinSetupSheet.show(context, requireCurrent: true)
-                        : null,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
-
-              SettingsGroup(
-                title: 'Your data',
                 children: [
                   SettingsTile(
-                    icon: Icons.category_rounded,
-                    iconColor: AppColors.catPink,
-                    title: 'Categories',
-                    onTap: () => CategoriesScreen.open(context),
+                    title: 'Your name',
+                    value: settings.userName.isEmpty
+                        ? 'Not set'
+                        : settings.userName,
+                    onTap: () => _editName(context, ref, settings.userName),
                   ),
                   SettingsTile(
-                    icon: Icons.account_balance_wallet_rounded,
-                    iconColor: AppColors.catAmber,
                     title: 'Accounts',
                     onTap: () => AccountsScreen.open(context),
                   ),
                   SettingsTile(
-                    icon: Icons.restart_alt_rounded,
-                    iconColor: AppColors.catGreen,
-                    title: 'Reset sample data',
-                    subtitle: 'Rebuild the demo history from scratch',
-                    onTap: () => _confirm(
+                    title: 'Categories',
+                    onTap: () => CategoriesScreen.open(context),
+                  ),
+                ],
+              ),
+              SettingsGroup(
+                children: [
+                  SettingsChoice(
+                    title: 'Appearance',
+                    labels: const ['System', 'Light', 'Dark'],
+                    index: ThemeMode.values.indexOf(settings.themeMode),
+                    onChanged: (i) =>
+                        controller.setThemeMode(ThemeMode.values[i]),
+                  ),
+                  SettingsSwitch(
+                    title: 'Hide amounts',
+                    value: settings.hideAmounts,
+                    onChanged: controller.setHideAmounts,
+                  ),
+                  SettingsSwitch(
+                    title: 'Budget alerts',
+                    subtitle: 'On Home, as a budget nears its limit',
+                    value: settings.budgetAlerts,
+                    onChanged: controller.setBudgetAlerts,
+                  ),
+                  SettingsSwitch(
+                    title: 'Bill reminders',
+                    subtitle: reminders?.blocked ?? false
+                        ? 'Blocked. Tap to allow notifications for Kharcha'
+                        : 'In the morning, the day before and on the day',
+                    value: reminders?.on ?? false,
+                    onChanged: reminders?.blocked ?? false
+                        ? (_) => ref.read(phoneRemindersProvider).openSettings()
+                        : (on) =>
+                              ref.read(remindersProvider.notifier).turn(on: on),
+                  ),
+                ],
+              ),
+              SettingsGroup(
+                children: [
+                  SettingsSwitch(
+                    title: 'Lock with a PIN',
+                    value: security.lockEnabled,
+                    onChanged: (on) => _toggleLock(context, ref, on),
+                  ),
+                  SettingsSwitch(
+                    title: 'Unlock with fingerprint or face',
+                    subtitle: security.biometricAvailable
+                        ? null
+                        : 'Not set up on this phone',
+                    value: security.biometricEnabled,
+                    onChanged:
+                        security.lockEnabled && security.biometricAvailable
+                        ? ref
+                              .read(securityProvider.notifier)
+                              .setBiometricEnabled
+                        : null,
+                  ),
+                  SettingsTile(
+                    title: 'Change PIN',
+                    enabled: security.lockEnabled,
+                    onTap: () =>
+                        PinSetupSheet.show(context, requireCurrent: true),
+                  ),
+                ],
+              ),
+              SettingsGroup(
+                children: [
+                  SettingsTile(
+                    title: 'Load sample data',
+                    subtitle: 'Replaces everything with a made-up history',
+                    destructive: true,
+                    onTap: () => _erase(
                       context,
-                      ref,
-                      title: 'Reset sample data?',
+                      title: 'Replace everything with sample data?',
                       body:
-                          'Everything you have entered will be replaced by a fresh set of demo transactions.',
-                      confirmLabel: 'Reset',
-                      action: () => ref.read(actionsProvider).resetToSeed(),
+                          'All you have entered is erased. This cannot be '
+                          'undone, so back up first.',
+                      confirmLabel: 'Replace',
+                      action: ref.read(actionsProvider).loadSample,
                     ),
                   ),
                   SettingsTile(
-                    icon: Icons.delete_sweep_rounded,
-                    iconColor: p.expense,
-                    title: 'Delete all transactions',
-                    subtitle: 'Keeps your categories, accounts and budgets',
+                    title: 'Start fresh',
+                    subtitle: 'Erases everything and sets Kharcha up again',
                     destructive: true,
-                    onTap: () => _confirm(
+                    onTap: () => _erase(
                       context,
-                      ref,
+                      title: 'Erase everything?',
+                      body:
+                          'Every transaction, account, budget, goal, bill and '
+                          'person goes. This cannot be undone, so back up '
+                          'first.',
+                      confirmLabel: 'Erase',
+                      action: () async {
+                        await ref.read(actionsProvider).startOver();
+                        await controller.setOnboarded(false);
+                      },
+                    ),
+                  ),
+                  SettingsTile(
+                    title: 'Delete all transactions',
+                    subtitle:
+                        'Keeps accounts, categories, budgets, bills, goals '
+                        'and udhaar',
+                    destructive: true,
+                    onTap: () => _erase(
+                      context,
                       title: 'Delete every transaction?',
-                      body: 'This cannot be undone.',
+                      body: 'This cannot be undone, so back up first.',
                       confirmLabel: 'Delete',
-                      action: () =>
-                          ref.read(actionsProvider).clearTransactions(),
+                      action: ref.read(actionsProvider).clearTransactions,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 22),
-
-              SettingsGroup(
-                title: 'About',
-                children: [
-                  SettingsTile(
-                    icon: Icons.cloud_off_rounded,
-                    iconColor: AppColors.catGreen,
-                    title: 'Offline by design',
-                    subtitle:
-                        'No internet permission. Nothing leaves this device.',
-                  ),
-                  SettingsTile(
-                    icon: Icons.info_outline_rounded,
-                    iconColor: p.inkFaint,
-                    title: 'Kharcha',
-                    subtitle: 'Version 1.0.0',
-                  ),
-                ],
+              Text(
+                'Kharcha 1.0.0. Amounts are in Pakistani rupees.\n'
+                'The app has no internet permission.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: p.inkSoft),
               ),
             ],
           ),
@@ -214,41 +207,18 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _toggleLock(
-    BuildContext context,
-    WidgetRef ref,
-    bool enable,
-  ) async {
-    if (enable) {
+  Future<void> _toggleLock(BuildContext context, WidgetRef ref, bool on) async {
+    if (on) {
       await PinSetupSheet.show(context, requireCurrent: false);
       return;
     }
-    if (!context.mounted) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Turn off app lock?'),
-        content: const Text('Your PIN will be removed from this device.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: context.palette.inkSoft),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
-              'Turn off',
-              style: TextStyle(color: context.palette.expense),
-            ),
-          ),
-        ],
-      ),
+    final sure = await confirm(
+      context,
+      title: 'Turn off the lock?',
+      body: 'Your PIN is removed, and anyone with this phone can open Kharcha.',
+      confirmLabel: 'Turn off',
     );
-    if (ok == true) await ref.read(securityProvider.notifier).disableLock();
+    if (sure) await ref.read(securityProvider.notifier).disableLock();
   }
 
   Future<void> _editName(
@@ -268,134 +238,110 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _confirm(
-    BuildContext context,
-    WidgetRef ref, {
+  Future<void> _erase(
+    BuildContext context, {
     required String title,
     required String body,
     required String confirmLabel,
     required Future<void> Function() action,
   }) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: context.palette.inkSoft),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
-              confirmLabel,
-              style: TextStyle(color: context.palette.expense),
-            ),
-          ),
-        ],
-      ),
+    final sure = await confirm(
+      context,
+      title: title,
+      body: body,
+      confirmLabel: confirmLabel,
     );
-    if (ok == true) await action();
+    if (sure) await action();
   }
 }
 
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({
-    required this.name,
-    required this.balance,
-    required this.onEdit,
-  });
-
-  final String name;
-  final int balance;
-  final VoidCallback onEdit;
+/// Where the data is, when it was last copied somewhere safe, and the way to
+/// do that now.
+class _BackupCard extends ConsumerWidget {
+  const _BackupCard();
 
   @override
-  Widget build(BuildContext context) {
-    final initials = name.trim().isEmpty
-        ? 'K'
-        : name
-              .trim()
-              .split(RegExp(r'\s+'))
-              .take(2)
-              .map((w) => w[0].toUpperCase())
-              .join();
-
+  Widget build(BuildContext context, WidgetRef ref) {
+    final last = ref.watch(settingsProvider.select((s) => s.lastBackup));
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: AppColors.headerGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.brand.withValues(alpha: 0.28),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        color: context.palette.accent,
+        borderRadius: BorderRadius.circular(28),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.25),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.5),
-                width: 2,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              initials,
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
+          const Text(
+            'Your data stays on this phone',
+            style: TextStyle(
+              fontSize: 24,
+              height: 1.15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.8,
+              color: Colors.white,
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                AmountText(
-                  balance,
-                  color: Colors.white.withValues(alpha: 0.85),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  fractionOpacity: 0.7,
-                ),
-              ],
-            ),
+          const SizedBox(height: 6),
+          Text(
+            last == null
+                ? 'Lose the phone and it is gone. Save a backup somewhere '
+                      'else, like Google Drive.'
+                : 'Last backup: ${AppDate.shortDay(last)}',
+            style: const TextStyle(fontSize: 15, color: Color(0xFFE3E4FF)),
           ),
-          IconButton(
-            onPressed: onEdit,
-            icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 20),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: _CardButton(
+                  label: 'Back up now',
+                  background: AppColors.lime,
+                  foreground: AppColors.night,
+                  onPressed: () => backUp(context, ref),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _CardButton(
+                  label: 'Export CSV',
+                  background: Colors.white.withValues(alpha: 0.18),
+                  foreground: Colors.white,
+                  onPressed: () => exportCsv(context, ref),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+class _CardButton extends StatelessWidget {
+  const _CardButton({
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onPressed,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: onPressed,
+    style: FilledButton.styleFrom(
+      backgroundColor: background,
+      foregroundColor: foreground,
+      minimumSize: const Size.fromHeight(50),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      textStyle: Theme.of(context).textTheme.titleSmall,
+    ),
+    child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+  );
 }

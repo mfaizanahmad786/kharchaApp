@@ -61,45 +61,41 @@ class _Key extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final isBackspace = label == '<';
-    return Padding(
-      padding: const EdgeInsets.all(5),
-      child: Material(
-        color: p.surface,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          onLongPress: onLongPress == null
-              ? null
-              : () {
-                  HapticFeedback.mediumImpact();
-                  onLongPress!();
-                },
-          child: SizedBox(
-            height: 50,
-            child: Center(
-              child: isBackspace
-                  ? Semantics(
-                      label: 'Delete last digit',
-                      button: true,
-                      child: Icon(
-                        Icons.backspace_outlined,
-                        size: 21,
-                        color: p.ink,
-                      ),
-                    )
-                  : Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 23,
-                        fontWeight: FontWeight.w600,
-                        color: p.ink,
-                      ),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        onLongPress: onLongPress == null
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                onLongPress!();
+              },
+        child: SizedBox(
+          height: 50,
+          child: Center(
+            child: isBackspace
+                ? Semantics(
+                    label: 'Delete last digit',
+                    button: true,
+                    child: Icon(
+                      Icons.backspace_outlined,
+                      size: 21,
+                      color: p.ink,
                     ),
-            ),
+                  )
+                : Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w500,
+                      color: p.ink,
+                    ),
+                  ),
           ),
         ),
       ),

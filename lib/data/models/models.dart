@@ -135,6 +135,8 @@ class Txn {
     required this.date,
     this.note = '',
     this.tags = const [],
+    this.billId,
+    this.billDue,
   });
 
   final String id;
@@ -148,6 +150,11 @@ class Txn {
   final String note;
   final List<String> tags;
 
+  /// The bill this paid, and which due date of it, or both null. Keeping the
+  /// due date is what lets a deleted payment make the bill due again.
+  final String? billId;
+  final DateTime? billDue;
+
   /// Signed value for summing into a balance.
   int get signed => type.isIncome ? amount : -amount;
 
@@ -160,6 +167,8 @@ class Txn {
     'date': date.millisecondsSinceEpoch,
     'note': note,
     'tags': tags.join('|'),
+    'bill_id': billId,
+    'bill_due': billDue?.millisecondsSinceEpoch,
   };
 
   factory Txn.fromMap(Map<String, Object?> m) => Txn(
@@ -174,6 +183,8 @@ class Txn {
         .split('|')
         .where((t) => t.trim().isNotEmpty)
         .toList(growable: false),
+    billId: m['bill_id'] as String?,
+    billDue: _dateOrNull(m['bill_due']),
   );
 
   Txn copyWith({
@@ -193,6 +204,48 @@ class Txn {
     date: date ?? this.date,
     note: note ?? this.note,
     tags: tags ?? this.tags,
+    billId: billId,
+    billDue: billDue,
+  );
+}
+
+/// Money moved between two of the person's own accounts.
+@immutable
+class Transfer {
+  const Transfer({
+    required this.id,
+    required this.amount,
+    required this.fromAccountId,
+    required this.toAccountId,
+    required this.date,
+    this.note = '',
+  });
+
+  final String id;
+
+  /// Always positive, in paisa.
+  final int amount;
+  final String fromAccountId;
+  final String toAccountId;
+  final DateTime date;
+  final String note;
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'amount': amount,
+    'from_account_id': fromAccountId,
+    'to_account_id': toAccountId,
+    'date': date.millisecondsSinceEpoch,
+    'note': note,
+  };
+
+  factory Transfer.fromMap(Map<String, Object?> m) => Transfer(
+    id: m['id']! as String,
+    amount: m['amount']! as int,
+    fromAccountId: m['from_account_id']! as String,
+    toAccountId: m['to_account_id']! as String,
+    date: DateTime.fromMillisecondsSinceEpoch(m['date']! as int),
+    note: (m['note'] as String?) ?? '',
   );
 }
 
@@ -283,8 +336,9 @@ class Goal {
     required this.iconName,
     required this.colorValue,
     required this.target,
-    required this.saved,
     required this.createdAt,
+    this.opening = 0,
+    this.contributed = 0,
     this.deadline,
     this.pinned = false,
   });
@@ -296,32 +350,34 @@ class Goal {
 
   /// In paisa.
   final int target;
-  final int saved;
+
+  /// Put aside before the goal was made, outside any account here.
+  final int opening;
+
+  /// Moved into the goal from accounts since. Derived from [GoalMove]s, so it
+  /// is never written back with the goal itself.
+  final int contributed;
   final DateTime createdAt;
   final DateTime? deadline;
 
-  /// The goal featured on the Plan screen. At most one is pinned at a time.
+  /// Shown first on the Plan screen. At most one is pinned at a time.
   final bool pinned;
 
   IconData get icon => AppIcons.byName(iconName);
   Color get color => Color(colorValue);
 
+  int get saved => opening + contributed;
   int get remaining => (target - saved).clamp(0, target);
   double get progress => target == 0 ? 0 : (saved / target).clamp(0.0, 1.0);
 
-  /// How far along we *should* be, judged purely by elapsed time.
-  double get expectedProgress {
+  /// What to put in each month to reach the target by the deadline. Null with
+  /// no deadline, once it has passed, or when there is nothing left to save.
+  int? monthlyNeeded(DateTime today) {
     final end = deadline;
-    if (end == null) return progress;
-    final total = end.difference(createdAt).inSeconds;
-    if (total <= 0) return 1;
-    final done = DateTime.now().difference(createdAt).inSeconds;
-    return (done / total).clamp(0.0, 1.0);
+    if (end == null || remaining == 0 || end.isBefore(today)) return null;
+    final months = (end.year - today.year) * 12 + end.month - today.month;
+    return (remaining / (months < 1 ? 1 : months)).ceil();
   }
-
-  /// Positive = behind schedule, as a fraction of the target.
-  double get scheduleGap => expectedProgress - progress;
-  bool get isBehind => deadline != null && scheduleGap > 0.05;
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -329,7 +385,7 @@ class Goal {
     'icon_name': iconName,
     'color_value': colorValue,
     'target_amount': target,
-    'saved_amount': saved,
+    'saved_amount': opening,
     'created_at': createdAt.millisecondsSinceEpoch,
     'deadline': deadline?.millisecondsSinceEpoch,
     'pinned': pinned ? 1 : 0,
@@ -341,33 +397,226 @@ class Goal {
     iconName: m['icon_name']! as String,
     colorValue: m['color_value']! as int,
     target: m['target_amount']! as int,
-    saved: m['saved_amount']! as int,
+    opening: m['saved_amount']! as int,
+    contributed: (m['contributed'] as int?) ?? 0,
     createdAt: DateTime.fromMillisecondsSinceEpoch(m['created_at']! as int),
-    deadline: m['deadline'] == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(m['deadline']! as int),
+    deadline: _dateOrNull(m['deadline']),
     pinned: ((m['pinned'] as int?) ?? 0) == 1,
   );
+}
 
-  Goal copyWith({
-    String? name,
-    String? iconName,
-    int? colorValue,
-    int? target,
-    int? saved,
-    DateTime? deadline,
-    bool clearDeadline = false,
-  }) => Goal(
-    id: id,
-    name: name ?? this.name,
-    iconName: iconName ?? this.iconName,
-    colorValue: colorValue ?? this.colorValue,
-    target: target ?? this.target,
-    saved: saved ?? this.saved,
-    createdAt: createdAt,
-    deadline: clearDeadline ? null : (deadline ?? this.deadline),
+/// Money put into a goal from an account, or taken back out when negative.
+/// Like a [Transfer] it is neither income nor spending.
+@immutable
+class GoalMove {
+  const GoalMove({
+    required this.id,
+    required this.goalId,
+    required this.accountId,
+    required this.amount,
+    required this.date,
+  });
+
+  final String id;
+  final String goalId;
+  final String accountId;
+
+  /// In paisa. Positive goes into the goal, negative comes back out.
+  final int amount;
+  final DateTime date;
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'goal_id': goalId,
+    'account_id': accountId,
+    'amount': amount,
+    'date': date.millisecondsSinceEpoch,
+  };
+
+  factory GoalMove.fromMap(Map<String, Object?> m) => GoalMove(
+    id: m['id']! as String,
+    goalId: m['goal_id']! as String,
+    accountId: m['account_id']! as String,
+    amount: m['amount']! as int,
+    date: DateTime.fromMillisecondsSinceEpoch(m['date']! as int),
   );
 }
+
+/// Someone money is lent to or borrowed from.
+@immutable
+class Person {
+  const Person({required this.id, required this.name, required this.createdAt});
+
+  final String id;
+  final String name;
+  final DateTime createdAt;
+
+  String get initial =>
+      name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase();
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'name': name,
+    'created_at': createdAt.millisecondsSinceEpoch,
+  };
+
+  factory Person.fromMap(Map<String, Object?> m) => Person(
+    id: m['id']! as String,
+    name: m['name']! as String,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(m['created_at']! as int),
+  );
+}
+
+/// Money that passed between the user and a [Person], either way. It is
+/// neither income nor spending: it is expected back.
+@immutable
+class Loan {
+  const Loan({
+    required this.id,
+    required this.personId,
+    required this.amount,
+    required this.date,
+    this.accountId,
+    this.note = '',
+  });
+
+  final String id;
+  final String personId;
+
+  /// Null for a debt that moved no account, such as one from before the app.
+  final String? accountId;
+
+  /// In paisa. Positive was given to them, negative was received from them.
+  final int amount;
+  final DateTime date;
+  final String note;
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'person_id': personId,
+    'account_id': accountId,
+    'amount': amount,
+    'date': date.millisecondsSinceEpoch,
+    'note': note,
+  };
+
+  factory Loan.fromMap(Map<String, Object?> m) => Loan(
+    id: m['id']! as String,
+    personId: m['person_id']! as String,
+    accountId: m['account_id'] as String?,
+    amount: m['amount']! as int,
+    date: DateTime.fromMillisecondsSinceEpoch(m['date']! as int),
+    note: m['note']! as String,
+  );
+}
+
+/// A person with everything that has passed between you.
+@immutable
+class PersonLedger {
+  const PersonLedger(this.person, this.loans);
+
+  final Person person;
+
+  /// Newest first.
+  final List<Loan> loans;
+
+  /// Positive when they owe the user, negative when the user owes them.
+  int get balance => loans.fold(0, (sum, l) => sum + l.amount);
+
+  /// When the present debt began: the last time the balance left zero, or
+  /// crossed it. Null when nothing is owed.
+  DateTime? get since {
+    DateTime? start;
+    var running = 0;
+    for (final l in loans.reversed) {
+      final before = running;
+      running += l.amount;
+      if (running == 0) {
+        start = null;
+      } else if (before.sign != running.sign) {
+        start = l.date;
+      }
+    }
+    return start;
+  }
+}
+
+/// Something that comes due again and again: rent, electricity, internet.
+/// Paying it records an ordinary transaction and moves [nextDue] along.
+@immutable
+class Bill {
+  const Bill({
+    required this.id,
+    required this.name,
+    required this.amount,
+    required this.categoryId,
+    required this.nextDue,
+    required this.dueDay,
+    this.accountId,
+    this.everyMonths = 1,
+  });
+
+  final String id;
+  final String name;
+
+  /// What it usually costs, in paisa. The real amount is entered on paying.
+  final int amount;
+  final String categoryId;
+
+  /// The account it is usually paid from, if that account still exists.
+  final String? accountId;
+  final DateTime nextDue;
+
+  /// Day of the month it falls on, kept apart from [nextDue] so a bill due on
+  /// the 31st returns to the 31st after passing through February.
+  final int dueDay;
+  final int everyMonths;
+
+  DateTime dueAfter(DateTime due) {
+    final lastDay = DateTime(due.year, due.month + everyMonths + 1, 0).day;
+    return DateTime(
+      due.year,
+      due.month + everyMonths,
+      dueDay > lastDay ? lastDay : dueDay,
+    );
+  }
+
+  Bill withNextDue(DateTime due) => Bill(
+    id: id,
+    name: name,
+    amount: amount,
+    categoryId: categoryId,
+    accountId: accountId,
+    nextDue: due,
+    dueDay: dueDay,
+    everyMonths: everyMonths,
+  );
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'name': name,
+    'amount': amount,
+    'category_id': categoryId,
+    'account_id': accountId,
+    'next_due': nextDue.millisecondsSinceEpoch,
+    'due_day': dueDay,
+    'every_months': everyMonths,
+  };
+
+  factory Bill.fromMap(Map<String, Object?> m) => Bill(
+    id: m['id']! as String,
+    name: m['name']! as String,
+    amount: m['amount']! as int,
+    categoryId: m['category_id']! as String,
+    accountId: m['account_id'] as String?,
+    nextDue: DateTime.fromMillisecondsSinceEpoch(m['next_due']! as int),
+    dueDay: m['due_day']! as int,
+    everyMonths: m['every_months']! as int,
+  );
+}
+
+DateTime? _dateOrNull(Object? ms) =>
+    ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms as int);
 
 /// A transaction joined with the rows it points at — what the UI actually needs.
 @immutable

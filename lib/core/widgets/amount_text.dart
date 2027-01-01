@@ -5,6 +5,14 @@ import '../../providers/providers.dart';
 import '../utils/money.dart';
 import '../theme/app_palette.dart';
 
+extension MaskedMoney on WidgetRef {
+  /// An amount for use inside a sentence, honouring "hide amounts".
+  String rupees(int paisa, {bool symbol = true}) =>
+      watch(settingsProvider.select((s) => s.hideAmounts))
+      ? '${symbol ? kCurrencySymbol : ''}••••'
+      : Money.format(paisa, symbol: symbol, decimals: false);
+}
+
 /// The two-tone amount used all over the comps: the rupees at full weight and
 /// the paisa dimmed. Honours the global "hide amounts" preference.
 class AmountText extends ConsumerWidget {
@@ -38,9 +46,11 @@ class AmountText extends ConsumerWidget {
     final p = context.palette;
     final hidden =
         maskable && ref.watch(settingsProvider.select((s) => s.hideAmounts));
-    final base = (style ?? Theme.of(context).textTheme.titleMedium!).copyWith(
-      color: color ?? p.ink,
-    );
+    // RichText inherits nothing, so a style that does not name the app's face
+    // would silently fall back to the phone's own.
+    final base = DefaultTextStyle.of(context).style
+        .merge(style ?? Theme.of(context).textTheme.titleMedium)
+        .copyWith(color: color ?? p.ink);
 
     if (hidden) {
       return Text('${showSymbol ? kCurrencySymbol : ''}••••', style: base);

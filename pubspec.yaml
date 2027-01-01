@@ -38,16 +38,19 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  assets:
+    - assets/art/
+
   fonts:
-    - family: PlusJakartaSans
+    - family: Geist
       fonts:
-        - asset: assets/fonts/PlusJakartaSans-400.ttf
+        - asset: assets/fonts/Geist-400.ttf
           weight: 400
-        - asset: assets/fonts/PlusJakartaSans-500.ttf
+        - asset: assets/fonts/Geist-500.ttf
           weight: 500
-        - asset: assets/fonts/PlusJakartaSans-600.ttf
+        - asset: assets/fonts/Geist-600.ttf
           weight: 600
-        - asset: assets/fonts/PlusJakartaSans-700.ttf
+        - asset: assets/fonts/Geist-700.ttf
           weight: 700
-        - asset: assets/fonts/PlusJakartaSans-800.ttf
+        - asset: assets/fonts/Geist-800.ttf
           weight: 800

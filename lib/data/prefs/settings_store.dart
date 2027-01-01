@@ -10,8 +10,10 @@ class SettingsStore {
   static const _kUserName = 'user_name';
   static const _kHideAmounts = 'hide_amounts';
   static const _kBudgetAlerts = 'budget_alerts';
+  static const _kBillReminders = 'bill_reminders';
   static const _kOnboarded = 'onboarded';
   static const _kThemeMode = 'theme_mode';
+  static const _kLastBackup = 'last_backup';
 
   static Future<SettingsStore> create() async =>
       SettingsStore(await SharedPreferences.getInstance());
@@ -26,6 +28,10 @@ class SettingsStore {
   bool get budgetAlerts => _prefs.getBool(_kBudgetAlerts) ?? true;
   Future<void> setBudgetAlerts(bool v) => _prefs.setBool(_kBudgetAlerts, v);
 
+  /// Null until the user has said either way.
+  bool? get billReminders => _prefs.getBool(_kBillReminders);
+  Future<void> setBillReminders(bool v) => _prefs.setBool(_kBillReminders, v);
+
   /// Defaults to following the system, so someone who never opens this
   /// setting still gets the appearance they chose on their phone.
   ThemeMode get themeMode => switch (_prefs.getString(_kThemeMode)) {
@@ -37,6 +43,16 @@ class SettingsStore {
   Future<void> setThemeMode(ThemeMode v) =>
       _prefs.setString(_kThemeMode, v.name);
 
-  bool get onboarded => _prefs.getBool(_kOnboarded) ?? false;
+  /// When a backup was last saved from this phone.
+  DateTime? get lastBackup => switch (_prefs.getInt(_kLastBackup)) {
+    null => null,
+    final ms => DateTime.fromMillisecondsSinceEpoch(ms),
+  };
+  Future<void> setLastBackup(DateTime v) =>
+      _prefs.setInt(_kLastBackup, v.millisecondsSinceEpoch);
+
+  /// Whether the welcome is done with. True when nothing is stored: that is
+  /// someone who was using the app before there was one.
+  bool get onboarded => _prefs.getBool(_kOnboarded) ?? true;
   Future<void> setOnboarded(bool v) => _prefs.setBool(_kOnboarded, v);
 }

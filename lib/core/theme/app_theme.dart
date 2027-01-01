@@ -23,7 +23,8 @@ abstract final class AppTheme {
             seedColor: AppColors.brand,
             brightness: brightness,
           ).copyWith(
-            primary: AppColors.brand,
+            primary: p.accent,
+            onPrimary: Colors.white,
             surface: p.surface,
             error: p.expense,
           ),
@@ -71,6 +72,9 @@ abstract final class AppTheme {
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: p.accentText),
+      ),
       dividerTheme: DividerThemeData(color: p.divider, thickness: 1, space: 1),
     );
   }
@@ -87,27 +91,27 @@ abstract final class AppTheme {
     return t.copyWith(
       displayLarge: t.displayLarge!.copyWith(
         fontSize: 44,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w600,
         letterSpacing: -1.4,
       ),
       displayMedium: t.displayMedium!.copyWith(
         fontSize: 34,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w600,
         letterSpacing: -1.0,
       ),
       headlineMedium: t.headlineMedium!.copyWith(
         fontSize: 26,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         letterSpacing: -0.6,
       ),
       titleLarge: t.titleLarge!.copyWith(
         fontSize: 20,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         letterSpacing: -0.4,
       ),
       titleMedium: t.titleMedium!.copyWith(
         fontSize: 17,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         letterSpacing: -0.3,
       ),
       titleSmall: t.titleSmall!.copyWith(
@@ -118,27 +122,33 @@ abstract final class AppTheme {
       bodyLarge: t.bodyLarge!.copyWith(
         fontSize: 15,
         fontWeight: FontWeight.w500,
+        letterSpacing: -0.1,
       ),
       bodyMedium: t.bodyMedium!.copyWith(
         fontSize: 14,
         fontWeight: FontWeight.w500,
+        letterSpacing: -0.1,
       ),
       bodySmall: t.bodySmall!.copyWith(
         fontSize: 13,
         fontWeight: FontWeight.w500,
+        letterSpacing: -0.1,
         color: p.inkSoft,
       ),
       labelLarge: t.labelLarge!.copyWith(
         fontSize: 14,
         fontWeight: FontWeight.w600,
+        letterSpacing: -0.1,
       ),
       labelMedium: t.labelMedium!.copyWith(
         fontSize: 12,
         fontWeight: FontWeight.w600,
+        letterSpacing: -0.1,
       ),
       labelSmall: t.labelSmall!.copyWith(
         fontSize: 11,
         fontWeight: FontWeight.w600,
+        letterSpacing: -0.1,
         color: p.inkFaint,
       ),
     );

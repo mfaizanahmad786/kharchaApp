@@ -122,11 +122,14 @@ class _RollingAmountState extends ConsumerState<RollingAmount>
         widget.style.color ??
         DefaultTextStyle.of(context).style.color ??
         context.palette.ink;
-    final base = widget.style.copyWith(
-      color: resolved,
-      // Tabular digits so the line does not jitter as they change.
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    // RichText inherits nothing, so the app's face has to be merged in here.
+    final base = DefaultTextStyle.of(context).style
+        .merge(widget.style)
+        .copyWith(
+          color: resolved,
+          // Tabular digits so the line does not jitter as they change.
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
 
     if (hidden) {
       return Text(

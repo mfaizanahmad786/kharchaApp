@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/amount_text.dart';
 import '../../core/widgets/glyph_tile.dart';
+import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/icon_color_picker.dart';
 import '../../core/widgets/pills.dart';
 import '../../core/widgets/soft_card.dart';
@@ -181,7 +182,6 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
   Widget build(BuildContext context) {
     return EditorSheetShell(
       title: widget.existing == null ? 'New Category' : 'Edit Category',
-      accent: Color(_color),
       onSave: _save,
       children: [
         EditorField(label: 'Name', controller: _name, hint: 'Groceries'),
@@ -299,7 +299,18 @@ class AccountsScreen extends ConsumerWidget {
                   ),
                   onPressed: accounts.length <= 1
                       ? null
-                      : () => ref.read(actionsProvider).deleteAccount(a.id),
+                      : () async {
+                          final sure = await confirm(
+                            context,
+                            title: 'Delete ${a.name}?',
+                            body:
+                                'Every transaction in it goes too. This cannot '
+                                'be undone.',
+                            confirmLabel: 'Delete',
+                          );
+                          if (!sure) return;
+                          await ref.read(actionsProvider).deleteAccount(a.id);
+                        },
                 ),
               ],
             ),
@@ -369,7 +380,6 @@ class _AccountEditorState extends ConsumerState<_AccountEditor> {
   Widget build(BuildContext context) {
     return EditorSheetShell(
       title: widget.existing == null ? 'New Account' : 'Edit Account',
-      accent: Color(_color),
       onSave: _save,
       children: [
         EditorField(label: 'Name', controller: _name, hint: 'Cash'),
@@ -378,7 +388,7 @@ class _AccountEditorState extends ConsumerState<_AccountEditor> {
           label: 'Opening balance',
           controller: _opening,
           hint: '0',
-          prefix: '$kCurrencySymbol ',
+          prefix: kCurrencySymbol,
           keyboardType: TextInputType.number,
         ),
         const SizedBox(height: 18),

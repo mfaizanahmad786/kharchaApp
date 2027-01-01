@@ -6,7 +6,7 @@ account, and no `INTERNET` permission in the release manifest.
 
 No google/apple sign in
 
-<!-- Screens: Home, Report, Plan, Settings -->
+<!-- Screens: Home, Spending, Plan, Udhaar, Settings -->
 
 ## Running it
 
@@ -15,38 +15,45 @@ The toolchain is the stock Flutter one; no extra setup beyond the Android SDK.
 ```bash
 flutter pub get
 flutter run                     # debug, on a connected device or emulator
-flutter test                    # 41 unit + widget tests
+flutter test                    # unit + widget tests
 flutter build apk --release     # signed with the debug key — see Shipping
 ```
 
-Requires Flutter 3.38+ (Dart 3.10) and JDK 17. `minSdk` is 24, `targetSdk` 36.
+Requires Flutter 3.38+ (Dart 3.10) and JDK 17. `minSdk` is 24, `targetSdsk` 36.
 
 ## What is in it
 
-**Home** — a green balance header over a sheet of summary cards (In and Out
-for the month), then the month's transactions grouped by day, each row carrying
-the running balance at that point in time.
+**Home** — a dial with one tick per day of the month, longer where more was
+spent, around what is safe to spend today: an even share of what is left of the
+all-spending budget, less what has gone already today, with unpaid bills kept out. Under it, what each
+account holds and the selected day's entries.
 
-**Report** — expenses or income for the month as a donut or a daily bar chart,
-with a per-category breakdown showing each category's share and its change
-against the previous calendar month. Both charts are hand-drawn with
-`CustomPainter`: the comps call for rounded arc caps, gaps between slices and a
-hatched "other" wedge, none of which a charting package does out of the box.
+**Can I afford it?** — type a price and it answers from the same arithmetic
+(`MonthOutlook`): easily, if you slow down, or not this month.
 
-**Plan** — savings goals and monthly budgets. One goal is pinned and featured
-at the top; its bar fills to what you have actually saved and hatches the gap
-to where the schedule says you should be, with an off-target warning when you
-fall behind. Budgets show a ring that turns amber at their alert threshold and
-red once the limit is passed, and say so in words as well as colour.
+**Spending** — a month's running total against the month before, where it went
+by category, and everything that happened in it. Tapping a category filters the
+list; search looks through every month. The chart is hand-drawn with
+`CustomPainter`, and dragging across it reads out any day.
 
-**Settings** — profile, a global "hide amounts" mask, budget alerts, PIN and
-biometric app lock, and category / account management.
+**Plan** — what the month has left once bills are covered, then goals, budgets
+and bills. Money put into a goal comes out of an account, and can be taken back.
+A budget says in words how it is going, not only in colour. Bills repeat every
+1, 3, 6 or 12 months; paying one records an ordinary transaction.
+
+**Udhaar** — who owes whom and since when, with part payments. Lending and
+borrowing move an account's balance but never count as spending or income.
+
+**Settings** — opened from the avatar on Home: backup, restore and CSV export,
+a global "hide amounts" mask, budget alerts, PIN and biometric app lock, and
+category / account management.
 
 Everything is offline. There is no `INTERNET` permission in the release
 manifest, so the app cannot phone home even by accident — your ledger
 never leaves the handset.
 
-Adding or editing a transaction uses a custom numeric keypad so the category
+Money can be spent, received, or moved between two accounts, and every save
+can be undone. Adding or editing uses a custom numeric keypad so the category
 picker and the running total stay visible while you type.
 
 ## How it is put together
@@ -56,7 +63,8 @@ lib/
   core/        theme, money and date helpers, shared widgets
   data/        models, SQLite schema + seed, preference stores, repository
   providers/   Riverpod providers and the write-side actions
-  features/    home · report · plan · settings · transaction · lock · shell
+  features/    home · activity · spending · plan · udhaar · afford ·
+               welcome · settings · transaction · lock · shell
 ```
 
 - **State** is Riverpod 3. `sqflite` has no change stream, so every write bumps
@@ -69,11 +77,13 @@ lib/
   point. Building `IconData` from a stored int would defeat Flutter's icon
   tree-shaking; keeping the table lets the release build drop 99% of the
   Material icon font.
-- **Plus Jakarta Sans** is bundled as static 400–800 cuts, instanced from the
-  variable font so `fontWeight` resolves without `fontVariations`. It is an
-  asset rather than a runtime fetch: `google_fonts` would have to download the
-  face, and this app declares no `INTERNET` permission, so it would silently
-  fall back to Roboto.
+- **Geist** is bundled as static 400–800 cuts, instanced from the variable font
+  so `fontWeight` resolves without `fontVariations` (licence in
+  `assets/fonts/Geist-OFL.txt`). It is an asset rather than a runtime fetch:
+  this app declares no `INTERNET` permission, so `google_fonts` would silently
+  fall back to Roboto. It has no `₨` glyph, which is why amounts read `Rs`.
+- **Artwork** in `assets/art` is looked up from a category's stored icon name by
+  `AppArt`; a name with no drawing falls back to its Material glyph.
 - **Both appearances** follow the system setting. A `static const` cannot
   adapt, so every colour whose value depends on the surface behind it lives in
   an `AppPalette` theme extension read as `context.palette`; `AppColors` keeps
@@ -85,17 +95,22 @@ lib/
 
 ## The data model
 
-Five tables in one SQLite file, `kharcha.db`, currently at schema version 2.
+Ten tables in one SQLite file, `kharcha.db`, currently at schema version 5.
 
 | Table | Holds |
 | --- | --- |
 | `accounts` | where money sits: name, glyph, colour, opening balance |
 | `categories` | what money is for, each typed income or expense |
 | `txns` | one amount, its type, its category and account, a date, a note and tags |
+| `transfers` | money moved between two accounts; neither income nor spending |
 | `budgets` | a monthly ceiling, optionally scoped to one category, with an alert threshold |
-| `goals` | a savings target, what has been put aside, an optional deadline, and whether it is pinned |
+| `goals` | a savings target, what was put aside before it was made, an optional deadline, and whether it is pinned |
+| `goal_moves` | money put into a goal from an account, or taken back out |
+| `people` | someone you lend to or borrow from |
+| `loans` | money given to a person (positive) or received from them (negative), with or without an account |
+| `bills` | something due again and again: usual amount, next due date, how often |
 
-Three things are worth knowing before changing any of it:
+Five things are worth knowing before changing any of it:
 
 - **Amounts are integers of paisa**, never doubles. `Money` owns the
   conversion in both directions, so no rounding error can reach a balance.
@@ -104,24 +119,30 @@ Three things are worth knowing before changing any of it:
 - **A category cannot be deleted while transactions point at it.** The
   foreign key is `ON DELETE RESTRICT` and the repository checks first, so the
   UI can say so rather than fail.
+- **Rows are updated in place, never with `ConflictAlgorithm.replace`.** SQLite
+  carries that out as a delete and an insert, and the delete cascades: renaming
+  an account that way erased its transactions.
+- **A payment remembers its bill and due date** (`txns.bill_id`, `bill_due`),
+  so deleting the latest payment makes the bill due again on that date.
 
 `txns` is indexed on date, category and account, which is what every screen
 reads it by. Schema changes go in `_migrate`; version 2 added the goal
 `pinned` column and pinned whichever goal already sorted first, so an
-upgrade keeps a featured goal instead of suddenly having none.
+upgrade keeps a featured goal instead of suddenly having none, version 3
+added `transfers`, version 4 added
+`bills` and `goal_moves`, and version 5 added `people` and `loans`. A schema
+change must also teach `Backup.decode` to read files made before it.
 
 ## Decisions worth knowing
 
-- **Currency is PKR only.** The comps show dollars; the app shows `₨`, per the
+- **Currency is PKR only.** The comps show dollars; the app shows `Rs`, per the
   brief. There is no conversion logic anywhere.
-- **First launch is seeded** with six months of plausible history from a fixed
-  random seed, so the app opens on something that looks like the designs
-  instead of five empty screens. *Settings → Reset sample data* rebuilds it and
-  *Delete all transactions* clears it.
+- **A new install opens on a welcome**, then asks what you have and mean to
+  spend, or restores a backup. Anyone updating from before there was a welcome
+  skips it. *Settings → Start fresh* goes back to it, and *Load sample data*
+  fills the app with six months of made-up history from a fixed seed.
 - **Settings and the add/edit screens had no comps**, so they are designed in
   the same language as the three that did.
-- **No CSV export and no recurring transactions** — both were explicitly out of
-  scope.
 
 ## Accessibility
 
@@ -129,15 +150,14 @@ Contrast figures below are WCAG ratios computed from the tokens, not eyeballed
 from a screenshot.
 
 - **Contrast.** Every foreground clears its threshold in both appearances —
-  4.5:1 for text up to 17pt, 3:1 for larger or bold. The header gradient is
-  deliberately deeper than the brand ramp used on white, because white 16pt
-  text could not carry 4.5:1 over the lighter greens; the worst stop is now
-  4.74:1. In dark, every foreground clears 4.5:1 against both the page and
+  4.5:1 for text up to 17pt, 3:1 for larger or bold. White on
+  the brand blue is 6.6:1 and the near-black on lime is 16:1; lime is never
+  used as text on a light surface. In dark, every foreground clears 4.5:1 against both the page and
   the card.
 - **Targets.** Controls keep their drawn size but sit in a hit area of at
   least 48dp, which is Material's floor and above Apple's 44.
 - **Never colour alone.** A tripped budget carries an icon and the words
-  "Near limit" or "Over limit", not just an amber ring. Money in and out are
+  "Almost at your limit" or "Over the limit", not just a coloured bar. Money in and out are
   separated by sign as well as hue.
 - **Labels.** Icon-only controls carry a tooltip or a semantic label, so
   TalkBack announces them.
@@ -158,20 +178,14 @@ Two known gaps, both deliberate rather than overlooked:
 
 Worth knowing before you rely on it.
 
-- **No transfers between accounts.** A transaction is money in or money out,
-  so moving cash into the bank has to be recorded as an expense on one and
-  income on the other, which overstates both of the month's totals.
-- **No export or import.** The ledger is a SQLite file inside the app's
-  sandbox and there is no way to get it out from inside the app. The manifest
-  does not configure backup either way, so Android's default applies — which
-  depends on the device's own backup settings and is not something to count
-  on. Losing the handset means losing the data.
-- **No recurring transactions.** The salary and rent in the sample data are
-  ordinary rows written once, not a rule that keeps firing.
+- **Backups are made by hand.** *Settings → Back up now* saves one file
+  wherever you choose, and nothing does it for you. The file is not encrypted:
+  anyone who has it can read it.
+- **Bills are not paid for you.** One that is due waits on Home and Plan until
+  it is marked as paid. Reminders come between 9 and 10 in the morning, the day before
+  and on the day; a bill that is late is not chased any further.
 - **One currency.** Amounts are Pakistani rupees throughout, with no
   conversion anywhere.
-- **Deleting a transaction is confirmed but not reversible.** There is no
-  undo.
 
 ## Shipping
 
@@ -214,9 +228,14 @@ test/money_test.dart              formatting, grouping, parsing, compact forms
 test/repository_test.dart         balances, running totals, breakdowns, budget
                                   thresholds, goal pinning and contributions —
                                   on a real in-memory SQLite database
-test/home_screen_test.dart        Home layout, including regression guards for
-                                  two bugs that rendered the screen blank or
-                                  invisible
+test/migration_test.dart          updating an older file keeps every row
+test/spending_plan_test.dart      Spending, Plan, goals and paying bills
+test/bill_reminders_test.dart     when reminders come, and turning them on
+test/welcome_test.dart            first run, and that an update skips it
+test/udhaar_backup_test.dart      udhaar, backup and restore, CSV, the lock
+test/month_outlook_test.dart      safe to spend, affordability, tags in notes
+test/home_screen_test.dart        Home, affordability and the add sheet, and
+                                  that they fit a small phone with large text
 test/text_prompt_dialog_test.dart a dialog that outlives its own controller
 test/rolling_amount_test.dart     the odometer on the balance: which way the
                                   digits travel, and that a settled figure is

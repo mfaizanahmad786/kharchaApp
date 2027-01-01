@@ -1,31 +1,37 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_dimens.dart';
 import '../../core/theme/app_palette.dart';
 
-/// Height of the nav sheet, excluding the device's bottom inset.
-const double kNavBarHeight = 76;
+const double _barHeight = 70;
 
-/// Vertical space a scrolling screen should leave so its last row clears the
-/// floating nav bar and the FAB.
-const double kNavBarScrollPadding = 124;
+/// Gap between the bar and the edges of the screen.
+const double _margin = 16;
+
+/// Space a scrolling screen leaves so its last row clears the floating bar,
+/// including a device's own bottom inset.
+const double kNavBarScrollPadding = 132;
 
 class NavDestination {
-  const NavDestination(this.label, this.icon);
+  const NavDestination(this.label, this.icon, this.selectedIcon);
   final String label;
   final IconData icon;
+  final IconData selectedIcon;
 }
 
-/// Filled icons throughout: the reference never uses outlined glyphs here.
 const navDestinations = <NavDestination>[
-  NavDestination('Home', Icons.home_rounded),
-  NavDestination('Report', Icons.bar_chart_rounded),
-  NavDestination('Plan', Icons.layers_rounded),
-  NavDestination('Settings', Icons.settings_rounded),
+  NavDestination('Home', Icons.home_outlined, Icons.home_rounded),
+  NavDestination('Spending', Icons.bar_chart_rounded, Icons.bar_chart_rounded),
+  NavDestination(
+    'Plan',
+    Icons.track_changes_rounded,
+    Icons.track_changes_rounded,
+  ),
+  NavDestination('Udhaar', Icons.people_outline_rounded, Icons.people_rounded),
 ];
 
-/// The floating white nav sheet with the purple add-button punched through it.
+/// The floating dark bar, with the lime add button in the middle. Content
+/// fades out behind it rather than being cut off.
 class KharchaBottomNav extends StatelessWidget {
   const KharchaBottomNav({
     super.key,
@@ -41,73 +47,95 @@ class KharchaBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final inset = MediaQuery.viewPaddingOf(context).bottom;
+    // The system gesture bar already provides part of the gap.
+    final bottom = inset > _margin ? inset : _margin;
 
     return SizedBox(
-      height: kNavBarHeight + bottomInset + 26,
+      height: _barHeight + bottom + 24,
       child: Stack(
-        alignment: Alignment.bottomCenter,
-        clipBehavior: Clip.none,
         children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              height: kNavBarHeight + bottomInset,
-              padding: EdgeInsets.only(bottom: bottomInset),
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius: AppRadii.navTop,
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x14000000),
-                    blurRadius: 20,
-                    offset: Offset(0, -4),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    stops: const [0.3, 1],
+                    colors: [p.scaffold, p.scaffold.withValues(alpha: 0)],
                   ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  _item(p, 0),
-                  _item(p, 1),
-                  const SizedBox(width: 80),
-                  _item(p, 2),
-                  _item(p, 3),
-                ],
+                ),
               ),
             ),
           ),
           Positioned(
-            bottom: kNavBarHeight + bottomInset - 46,
-            child: _AddButton(onTap: onAdd),
+            left: _margin,
+            right: _margin,
+            bottom: bottom,
+            height: _barHeight,
+            child: Material(
+              color: p.navBar,
+              borderRadius: BorderRadius.circular(28),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    _item(0),
+                    _item(1),
+                    Expanded(
+                      child: Center(child: _AddButton(onTap: onAdd)),
+                    ),
+                    _item(2),
+                    _item(3),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _item(AppPalette p, int i) {
+  Widget _item(int i) {
     final d = navDestinations[i];
     final selected = i == index;
+    final color = selected ? Colors.white : const Color(0xFFA4A9BD);
     return Expanded(
-      child: InkWell(
-        onTap: () => onSelect(i),
-        borderRadius: BorderRadius.circular(18),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(d.icon, size: 25, color: selected ? p.ink : p.navInactive),
-            const SizedBox(height: 4),
-            Text(
-              d.label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                color: selected ? p.ink : p.navInactive,
-              ),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: () => onSelect(i),
+          borderRadius: BorderRadius.circular(20),
+          child: SizedBox(
+            height: 58,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  selected ? d.selectedIcon : d.icon,
+                  size: 24,
+                  color: color,
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    d.label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.1,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -120,59 +148,21 @@ class _AddButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 92,
-      height: 92,
-      child: Center(
-        child: Container(
-          // The faint halo ring around the button.
-          width: AppSizes.fab + 16,
-          height: AppSizes.fab + 16,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: AppColors.brand.withValues(alpha: 0.14),
-          ),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  // White on brandLight is only 2.54:1; this pair holds 3.77:1.
-                  colors: [AppColors.brandDark, AppColors.brand],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.brand.withValues(alpha: 0.45),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: onTap,
-                  child: const SizedBox(
-                    width: AppSizes.fab,
-                    height: AppSizes.fab,
-                    child: Icon(
-                      Icons.add_rounded,
-                      color: Colors.white,
-                      size: 32,
-                      semanticLabel: 'Add transaction',
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => Material(
+    color: AppColors.lime,
+    borderRadius: BorderRadius.circular(20),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: const SizedBox.square(
+        dimension: 54,
+        child: Icon(
+          Icons.add_rounded,
+          size: 30,
+          color: AppColors.night,
+          semanticLabel: 'Add a transaction',
         ),
       ),
-    );
-  }
+    ),
+  );
 }

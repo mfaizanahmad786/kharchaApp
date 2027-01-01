@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
@@ -76,11 +78,26 @@ final securityProvider =
 
 /// Whether the lock screen is currently covering the app.
 class LockGate extends Notifier<bool> {
+  Completer<void>? _unlocking;
+
   @override
   bool build() => false;
 
-  void lock() => state = true;
-  void unlock() => state = false;
+  void lock() {
+    _unlocking ??= Completer();
+    state = true;
+  }
+
+  void unlock() {
+    state = false;
+    _unlocking?.complete();
+    _unlocking = null;
+  }
+
+  /// Completes at once, or when the lock screen has gone. Anything opened
+  /// after coming back from another app waits for this, or it would open on
+  /// top of the lock screen.
+  Future<void> get opened => _unlocking?.future ?? Future.value();
 }
 
 final lockGateProvider = NotifierProvider<LockGate, bool>(LockGate.new);

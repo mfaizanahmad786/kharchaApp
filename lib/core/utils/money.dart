@@ -2,7 +2,8 @@
 /// so no rounding error can ever creep into a balance.
 library;
 
-const String kCurrencySymbol = '₨'; // ₨
+/// Ends in a no-break space, so the symbol never wraps away from its figure.
+const String kCurrencySymbol = 'Rs\u00A0';
 
 abstract final class Money {
   /// Pakistani / South-Asian digit grouping: the last three digits form one
@@ -28,7 +29,7 @@ abstract final class Money {
   static String fraction(int paisa) =>
       (paisa.abs() % 100).toString().padLeft(2, '0');
 
-  /// "₨8,145.78" — the plain one-piece form.
+  /// "Rs 8,145.78" — the plain one-piece form.
   static String format(
     int paisa, {
     bool symbol = true,
@@ -51,7 +52,10 @@ abstract final class Money {
     return buf.toString();
   }
 
-  /// Short form for dense places: ₨8.1k, ₨1.2L, ₨3.4Cr.
+  /// Shows the paisa only when there are some: "Rs 650", "Rs 650.50".
+  static String tidy(int paisa) => format(paisa, decimals: paisa % 100 != 0);
+
+  /// Short form for dense places: Rs 8.1k, Rs 1.2L, Rs 3.4Cr.
   static String compact(int paisa, {bool symbol = true}) {
     final rupees = paisa.abs() / 100;
     final s = paisa < 0 ? '-' : '';

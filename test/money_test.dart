@@ -27,32 +27,32 @@ void main() {
     });
 
     test('renders the symbol, grouping and decimals', () {
-      expect(Money.format(814578), '₨8,145.78');
+      expect(Money.format(814578), 'Rs\u00A08,145.78');
       expect(Money.format(814578, symbol: false), '8,145.78');
-      expect(Money.format(814578, decimals: false), '₨8,145');
+      expect(Money.format(814578, decimals: false), 'Rs\u00A08,145');
     });
 
     test('carries the sign on negative amounts', () {
-      expect(Money.format(-35425), '-₨354.25');
-      expect(Money.format(35425, sign: true), '+₨354.25');
-      expect(Money.format(-35425, sign: true), '-₨354.25');
+      expect(Money.format(-35425), '-Rs\u00A0354.25');
+      expect(Money.format(35425, sign: true), '+Rs\u00A0354.25');
+      expect(Money.format(-35425, sign: true), '-Rs\u00A0354.25');
     });
 
     test('never shows a negative zero magnitude twice', () {
-      expect(Money.format(-1, decimals: false), '-₨0');
+      expect(Money.format(-1, decimals: false), '-Rs\u00A00');
     });
   });
 
   group('compact', () {
     test('uses thousand, lakh and crore steps', () {
-      expect(Money.compact(78400), '₨784');
-      expect(Money.compact(8170000), '₨81.7k');
-      expect(Money.compact(25000000), '₨2.5L');
-      expect(Money.compact(5000000000), '₨5Cr');
+      expect(Money.compact(78400), 'Rs\u00A0784');
+      expect(Money.compact(8170000), 'Rs\u00A081.7k');
+      expect(Money.compact(25000000), 'Rs\u00A02.5L');
+      expect(Money.compact(5000000000), 'Rs\u00A05Cr');
     });
 
     test('keeps the minus sign', () {
-      expect(Money.compact(-8170000), '-₨81.7k');
+      expect(Money.compact(-8170000), '-Rs\u00A081.7k');
     });
   });
 
@@ -60,7 +60,7 @@ void main() {
     test('accepts grouped and decimal input', () {
       expect(Money.parse('1,250.50'), 125050);
       expect(Money.parse('1250'), 125000);
-      expect(Money.parse('₨ 99.99'), 9999);
+      expect(Money.parse('Rs\u00A099.99'), 9999);
     });
 
     test('rejects input with no digits', () {

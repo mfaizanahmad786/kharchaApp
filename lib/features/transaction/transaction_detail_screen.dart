@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/app_date.dart';
+import '../../core/utils/money.dart';
 import '../../core/widgets/amount_text.dart';
-import '../../core/widgets/glyph_tile.dart';
+import '../../core/widgets/art_image.dart';
 import '../../core/widgets/pills.dart';
 import '../../core/widgets/soft_card.dart';
+import '../../core/widgets/undo_toast.dart';
 import '../../data/models/models.dart';
 import '../../providers/providers.dart';
 import 'add_transaction_sheet.dart';
@@ -68,29 +70,16 @@ class _Body extends ConsumerWidget {
 
   final TxnView view;
 
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-    final p = context.palette;
-    final ok = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete this transaction?'),
-        content: const Text('This cannot be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text('Cancel', style: TextStyle(color: p.inkSoft)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text('Delete', style: TextStyle(color: p.expense)),
-          ),
-        ],
-      ),
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final actions = ref.read(actionsProvider);
+    final overlay = Overlay.of(context, rootOverlay: true);
+    Navigator.of(context).pop();
+    await actions.deleteTransaction(view.txn.id);
+    UndoToast.show(
+      overlay,
+      'Deleted ${Money.tidy(view.txn.amount)}',
+      onUndo: () => actions.restoreTransaction(view.txn),
     );
-    if (ok != true) return;
-    await ref.read(actionsProvider).deleteTransaction(view.txn.id);
-    if (context.mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -104,12 +93,10 @@ class _Body extends ConsumerWidget {
         Center(
           child: Column(
             children: [
-              GlyphTile(
-                icon: view.category.icon,
+              ArtImage(
+                iconName: view.category.iconName,
                 color: view.accent,
-                size: 72,
-                radius: 24,
-                iconSize: 32,
+                size: 112,
               ),
               const SizedBox(height: 16),
               AmountText(
@@ -203,7 +190,7 @@ class _Body extends ConsumerWidget {
               child: SizedBox(
                 height: 52,
                 child: OutlinedButton.icon(
-                  onPressed: () => _confirmDelete(context, ref),
+                  onPressed: () => _delete(context, ref),
                   icon: const Icon(Icons.delete_outline_rounded, size: 20),
                   label: const Text('Delete'),
                   style: OutlinedButton.styleFrom(
@@ -279,20 +266,22 @@ class _Row extends StatelessWidget {
               color: p.inkSoft,
             ),
           ),
-          const Spacer(),
-          if (trailing != null)
-            trailing!
-          else
-            Flexible(
-              child: Text(
-                value,
-                textAlign: TextAlign.right,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child:
+                  trailing ??
+                  Text(
+                    value,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
             ),
+          ),
         ],
       ),
     );

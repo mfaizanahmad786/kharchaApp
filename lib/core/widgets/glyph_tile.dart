@@ -34,7 +34,12 @@ class GlyphTile extends StatelessWidget {
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
       ),
       alignment: Alignment.center,
-      child: Icon(icon, color: color, size: iconSize ?? size * 0.48),
+      child: Icon(
+        icon,
+        // Deep hues sink into a dark card, so they are lifted there.
+        color: p.isDark ? Color.lerp(color, Colors.white, 0.35) : color,
+        size: iconSize ?? size * 0.48,
+      ),
     );
   }
 }

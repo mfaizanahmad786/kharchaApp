@@ -24,7 +24,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.ink,
     required this.inkSoft,
     required this.inkFaint,
-    required this.navInactive,
+    required this.hero,
+    required this.navBar,
+    required this.accent,
+    required this.accentText,
     required this.income,
     required this.expense,
     required this.badgeGreenBg,
@@ -53,7 +56,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color ink;
   final Color inkSoft;
   final Color inkFaint;
-  final Color navInactive;
+
+  /// The dark block at the top of Home, and the floating nav bar.
+  final Color hero;
+  final Color navBar;
+
+  /// Brand blue as a fill under white text, and as text or an icon on a
+  /// surface. They differ in the dark appearance, where the fill is too deep
+  /// to read as text.
+  final Color accent;
+  final Color accentText;
 
   final Color income;
   final Color expense;
@@ -82,28 +94,31 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   static const light = AppPalette(
     brightness: Brightness.light,
-    scaffold: Color(0xFFF5F5F7),
+    scaffold: Color(0xFFF3F4F8),
     surface: Color(0xFFFFFFFF),
-    surfaceMuted: Color(0xFFF7F7F9),
-    track: Color(0xFFEFEFF2),
-    divider: Color(0xFFECECEF),
-    border: Color(0xFFECECF2),
-    borderSoft: Color(0xFFE5E5EC),
-    ink: Color(0xFF111111),
-    inkSoft: Color(0xFF6B6B76),
-    inkFaint: Color(0xFF74747E),
-    navInactive: Color(0xFF6E6E78),
-    income: Color(0xFF047857),
-    expense: Color(0xFFE0314B),
-    badgeGreenBg: Color(0xFFD1FAE5),
-    badgeGreenFg: Color(0xFF047857),
+    surfaceMuted: Color(0xFFF3F4F8),
+    track: Color(0xFFE1E4EE),
+    divider: Color(0xFFE1E4EE),
+    border: Color(0xFFE1E4EE),
+    borderSoft: Color(0xFFD5D9E6),
+    ink: Color(0xFF0B0D17),
+    inkSoft: Color(0xFF5F6377),
+    inkFaint: Color(0xFF656A7E),
+    hero: Color(0xFF0B0D17),
+    navBar: Color(0xFF0B0D17),
+    accent: Color(0xFF3B40F2),
+    accentText: Color(0xFF3B40F2),
+    income: Color(0xFF0A7A4B),
+    expense: Color(0xFFCC2440),
+    badgeGreenBg: Color(0xFFD3F3E1),
+    badgeGreenFg: Color(0xFF0A7A4B),
     badgeRedBg: Color(0xFFFDE8EB),
-    badgeRedFg: Color(0xFFE0314B),
+    badgeRedFg: Color(0xFFCC2440),
     incomeTint: Color(0xFFEAF3FF),
     expenseTint: Color(0xFFFDEDEC),
-    chipBg: Color(0xFFE6F9F0),
-    chipBorder: Color(0xFFA7F3D0),
-    chipText: Color(0xFF047857),
+    chipBg: Color(0xFFE4F7EC),
+    chipBorder: Color(0xFFB5E6CB),
+    chipText: Color(0xFF0A7A4B),
     cardShadow: [
       BoxShadow(color: Color(0x0D1A1A2E), blurRadius: 18, offset: Offset(0, 6)),
     ],
@@ -119,28 +134,31 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   static const dark = AppPalette(
     brightness: Brightness.dark,
-    scaffold: Color(0xFF0E1311),
-    surface: Color(0xFF171D1A),
-    surfaceMuted: Color(0xFF1C2320),
-    track: Color(0xFF242B28),
-    divider: Color(0xFF2A312E),
-    border: Color(0xFF2A312E),
-    borderSoft: Color(0xFF333A37),
-    ink: Color(0xFFECEFED),
-    inkSoft: Color(0xFFA7B0AB),
-    inkFaint: Color(0xFF8B938F),
-    navInactive: Color(0xFF9AA29E),
-    income: Color(0xFF4ADE80),
+    scaffold: Color(0xFF0B0D14),
+    surface: Color(0xFF191C28),
+    surfaceMuted: Color(0xFF232738),
+    track: Color(0xFF2B2F40),
+    divider: Color(0xFF2B2F40),
+    border: Color(0xFF2B2F40),
+    borderSoft: Color(0xFF3A3F54),
+    ink: Color(0xFFF4F5FA),
+    inkSoft: Color(0xFFA4A9BD),
+    inkFaint: Color(0xFF9398AD),
+    hero: Color(0xFF151824),
+    navBar: Color(0xFF232738),
+    accent: Color(0xFF5358F6),
+    accentText: Color(0xFFA9ACFF),
+    income: Color(0xFF6BE0A5),
     expense: Color(0xFFFF7A8A),
-    badgeGreenBg: Color(0xFF10301F),
-    badgeGreenFg: Color(0xFF4ADE80),
+    badgeGreenBg: Color(0xFF12301F),
+    badgeGreenFg: Color(0xFF6BE0A5),
     badgeRedBg: Color(0xFF351317),
     badgeRedFg: Color(0xFFFF7A8A),
     incomeTint: Color(0xFF14283D),
     expenseTint: Color(0xFF331A1D),
-    chipBg: Color(0xFF103025),
-    chipBorder: Color(0xFF1D5140),
-    chipText: Color(0xFF5FD6A6),
+    chipBg: Color(0xFF12301F),
+    chipBorder: Color(0xFF1F5138),
+    chipText: Color(0xFF6BE0A5),
     cardShadow: [],
     softShadow: [],
   );

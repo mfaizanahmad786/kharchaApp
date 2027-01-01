@@ -55,7 +55,10 @@ void main() {
     await pump(t, 73819683);
     await t.pumpAndSettle();
 
-    expect(find.text('₨7,38,196.83', findRichText: true), findsOneWidget);
+    expect(
+      find.text('Rs\u00A07,38,196.83', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a changed digit shows both glyphs mid-roll, then settles', (
@@ -64,18 +67,21 @@ void main() {
     await pump(t, 73819683);
     await t.pumpAndSettle();
 
-    // ₨7,38,196.83 -> ₨7,38,195.83: one digit moves.
+    // Rs\u00A07,38,196.83 -> Rs\u00A07,38,195.83: one digit moves.
     await pump(t, 73819583);
     await t.pump(const Duration(milliseconds: 200));
 
     // Mid-roll the figure is split into glyphs, with the outgoing 6 and the
     // incoming 5 both on screen.
-    expect(find.text('₨7,38,196.83', findRichText: true), findsNothing);
+    expect(find.text('Rs\u00A07,38,196.83', findRichText: true), findsNothing);
     expect(find.text('6'), findsOneWidget);
     expect(find.text('5'), findsOneWidget);
 
     await t.pumpAndSettle();
-    expect(find.text('₨7,38,195.83', findRichText: true), findsOneWidget);
+    expect(
+      find.text('Rs\u00A07,38,195.83', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a rise brings the new digit up from below', (t) async {
@@ -113,7 +119,10 @@ void main() {
     await pump(t, 73819583, reduceMotion: true);
     await t.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('₨7,38,195.83', findRichText: true), findsOneWidget);
+    expect(
+      find.text('Rs\u00A07,38,195.83', findRichText: true),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a change of length swaps rather than rolls', (t) async {
@@ -123,7 +132,7 @@ void main() {
     await pump(t, 99000);
     await t.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('₨990.00', findRichText: true), findsOneWidget);
+    expect(find.text('Rs\u00A0990.00', findRichText: true), findsOneWidget);
   });
 
   testWidgets('hidden amounts build and dispose cleanly', (t) async {
@@ -131,7 +140,7 @@ void main() {
     await pump(t, 73819683);
     await t.pumpAndSettle();
 
-    expect(find.text('₨••••'), findsOneWidget);
+    expect(find.text('Rs\u00A0••••'), findsOneWidget);
 
     // Tearing the widget down is the half that used to throw.
     await t.pumpWidget(const SizedBox.shrink());

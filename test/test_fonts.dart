@@ -11,7 +11,7 @@ Future<void> loadAppFonts() async {
   for (final weight in const [400, 500, 600, 700, 800]) {
     loader.addFont(
       rootBundle
-          .load('assets/fonts/PlusJakartaSans-$weight.ttf')
+          .load('assets/fonts/Geist-$weight.ttf')
           .then((d) => ByteData.view(d.buffer)),
     );
   }

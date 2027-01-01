@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/utils/app_date.dart';
 import '../data/db/app_database.dart';
+import '../data/models/entry.dart';
 import '../data/models/models.dart';
+import '../data/models/month_outlook.dart';
 import '../data/prefs/security_store.dart';
 import '../data/prefs/settings_store.dart';
 import '../data/repository/finance_repository.dart';
@@ -78,6 +81,39 @@ class FinanceActions {
       _write((r) => r.updateTransaction(t));
   Future<void> deleteTransaction(String id) =>
       _write((r) => r.deleteTransaction(id));
+  Future<void> restoreTransaction(Txn t) =>
+      _write((r) => r.restoreTransaction(t));
+
+  Future<void> upsertBill(Bill b) => _write((r) => r.upsertBill(b));
+  Future<void> deleteBill(String id) => _write((r) => r.deleteBill(id));
+  Future<String> payBill(
+    Bill bill, {
+    required int amount,
+    required String accountId,
+    required DateTime date,
+  }) => _write(
+    (r) => r.payBill(bill, amount: amount, accountId: accountId, date: date),
+  );
+
+  Future<String> addTransfer({
+    required int amount,
+    required String fromAccountId,
+    required String toAccountId,
+    required DateTime date,
+    String note = '',
+  }) => _write(
+    (r) => r.addTransfer(
+      amount: amount,
+      fromAccountId: fromAccountId,
+      toAccountId: toAccountId,
+      date: date,
+      note: note,
+    ),
+  );
+
+  Future<void> restoreTransfer(Transfer t) =>
+      _write((r) => r.restoreTransfer(t));
+  Future<void> deleteTransfer(String id) => _write((r) => r.deleteTransfer(id));
 
   Future<void> upsertCategory(Category c) => _write((r) => r.upsertCategory(c));
   Future<bool> deleteCategory(String id) => _write((r) => r.deleteCategory(id));
@@ -92,10 +128,53 @@ class FinanceActions {
   Future<void> deleteGoal(String id) => _write((r) => r.deleteGoal(id));
   Future<void> setPinnedGoal(String id, {required bool pinned}) =>
       _write((r) => r.setPinnedGoal(id, pinned: pinned));
-  Future<void> contributeToGoal(String id, int amount) =>
-      _write((r) => r.contributeToGoal(id, amount));
+  Future<String> addGoalMove({
+    required String goalId,
+    required String accountId,
+    required int amount,
+    required DateTime date,
+  }) => _write(
+    (r) => r.addGoalMove(
+      goalId: goalId,
+      accountId: accountId,
+      amount: amount,
+      date: date,
+    ),
+  );
+  Future<void> restoreGoalMove(GoalMove m) =>
+      _write((r) => r.restoreGoalMove(m));
+  Future<void> deleteGoalMove(String id) => _write((r) => r.deleteGoalMove(id));
 
-  Future<void> resetToSeed() => _write((r) => r.resetToSeed());
+  Future<void> upsertPerson(Person p) => _write((r) => r.upsertPerson(p));
+  Future<void> deletePerson(String id) => _write((r) => r.deletePerson(id));
+  Future<String> addLoan({
+    required Person person,
+    required int amount,
+    required DateTime date,
+    String? accountId,
+    String note = '',
+  }) => _write(
+    (r) => r.addLoan(
+      person: person,
+      amount: amount,
+      date: date,
+      accountId: accountId,
+      note: note,
+    ),
+  );
+  Future<void> restoreLoan(Loan l) => _write((r) => r.restoreLoan(l));
+  Future<void> deleteLoan(String id) => _write((r) => r.deleteLoan(id));
+
+  Future<void> replaceAll(TableRows rows) => _write((r) => r.replaceAll(rows));
+  Future<void> loadSample() => _write((r) => r.loadSample());
+  Future<void> startOver() => _write((r) => r.startOver());
+  Future<void> setUp({
+    required int cash,
+    required int? bank,
+    required int monthlyBudget,
+  }) => _write(
+    (r) => r.setUp(cash: cash, bank: bank, monthlyBudget: monthlyBudget),
+  );
   Future<void> clearTransactions() => _write((r) => r.clearTransactions());
 }
 
@@ -103,10 +182,10 @@ final actionsProvider = Provider<FinanceActions>(FinanceActions.new);
 
 // ------------------------------------------------------------ period / month
 
-/// The month the whole app is looking at. Home, Report and Plan share it.
+/// The month Spending is showing. Home and Plan are always about this one.
 class SelectedMonth extends Notifier<DateTime> {
   @override
-  DateTime build() => AppDate.startOfMonth(DateTime.now());
+  DateTime build() => AppDate.startOfMonth(ref.read(todayProvider));
 
   void set(DateTime month) => state = AppDate.startOfMonth(month);
   void next() => state = AppDate.addMonths(state, 1);
@@ -125,57 +204,122 @@ final selectedMonthProvider = NotifierProvider<SelectedMonth, DateTime>(
 ({DateTime from, DateTime to}) _monthRange(DateTime month) =>
     (from: AppDate.startOfMonth(month), to: AppDate.endOfMonth(month));
 
+// -------------------------------------------------------------------- today
+
+/// The current day. Re-read whenever the app comes back to the foreground, so
+/// a phone that slept past midnight does not keep showing yesterday's budget.
+class Today extends Notifier<DateTime> {
+  @override
+  DateTime build() {
+    final listener = AppLifecycleListener(onResume: refresh);
+    ref.onDispose(listener.dispose);
+    return AppDate.startOfDay(DateTime.now());
+  }
+
+  void refresh() {
+    final now = AppDate.startOfDay(DateTime.now());
+    if (now != state) state = now;
+  }
+}
+
+final todayProvider = NotifierProvider<Today, DateTime>(Today.new);
+
+/// The day the dial on Home points at. Always inside the current month, and
+/// back on today whenever the date changes.
+class HomeDay extends Notifier<DateTime> {
+  @override
+  DateTime build() => ref.watch(todayProvider);
+
+  /// Ignores days outside the current month, which the dial cannot show.
+  void select(DateTime day) {
+    final today = ref.read(todayProvider);
+    if (day.year == today.year && day.month == today.month) {
+      state = AppDate.startOfDay(day);
+    }
+  }
+}
+
+final homeDayProvider = NotifierProvider<HomeDay, DateTime>(HomeDay.new);
+
 // -------------------------------------------------------------- derived data
 
-final balanceProvider = FutureProvider<int>((ref) async {
-  ref.watch(revisionProvider);
-  return ref.watch(repositoryProvider).currentBalance();
-});
+/// Everything Home shows, for the current month whatever month the other
+/// screens are looking at.
+@immutable
+class HomeData {
+  const HomeData({
+    required this.outlook,
+    required this.dialByDay,
+    required this.entries,
+    required this.bills,
+    required this.accounts,
+    required this.balances,
+  });
 
-/// Net change over the last 7 days, for the "+₨784 than last week" pill.
-final weekDeltaProvider = FutureProvider<int>((ref) async {
+  final MonthOutlook outlook;
+
+  /// Spending per day with rent left out: one rent payment would flatten
+  /// every other tick on the dial to nothing. Days ahead carry the bills
+  /// that fall on them.
+  final List<int> dialByDay;
+  final List<Entry> entries;
+
+  /// Every bill, soonest first, whichever month it next falls in.
+  final List<Bill> bills;
+  final List<Account> accounts;
+  final Map<String, int> balances;
+}
+
+final homeProvider = FutureProvider<HomeData>((ref) async {
   ref.watch(revisionProvider);
   final repo = ref.watch(repositoryProvider);
-  final now = DateTime.now();
-  final t = await repo.totals(now.subtract(const Duration(days: 7)), now);
-  return t.net;
-});
+  final today = ref.watch(todayProvider);
+  final range = _monthRange(today);
 
-final monthTotalsProvider = FutureProvider<Totals>((ref) async {
-  ref.watch(revisionProvider);
-  final range = _monthRange(ref.watch(selectedMonthProvider));
-  return ref.watch(repositoryProvider).totals(range.from, range.to);
-});
+  final entries = await repo.entries(from: range.from, to: range.to);
+  final bills = await repo.bills();
+  final rent = {
+    for (final c in await repo.categories())
+      if (c.iconName == 'rent') c.id,
+  };
+  final budgets = await repo.budgetStatuses(today);
+  final overall = budgets.where((b) => b.budget.categoryId == null).firstOrNull;
 
-/// Spending in the selected month, next to the same stretch of the month
-/// before. Comparing a half-finished month against a whole one would always
-/// flatter the present, so the baseline stops at the same elapsed point.
-final monthSpendProvider = FutureProvider<({int current, int previous})>((
-  ref,
-) async {
-  ref.watch(revisionProvider);
-  final repo = ref.watch(repositoryProvider);
-  final month = ref.watch(selectedMonthProvider);
+  final days = range.to.day;
+  final spent = List.filled(days, 0);
+  final dial = List.filled(days, 0);
+  var billsPaidToday = 0;
+  for (final v in entries.whereType<TxnEntry>().map((e) => e.view)) {
+    if (!v.txn.type.isExpense) continue;
+    final i = v.txn.date.day - 1;
+    spent[i] += v.txn.amount;
+    if (!rent.contains(v.category.id)) dial[i] += v.txn.amount;
+    if (v.txn.billId != null && AppDate.sameDay(v.txn.date, today)) {
+      billsPaidToday += v.txn.amount;
+    }
+  }
+  var billsDue = 0;
+  for (final b in bills) {
+    if (b.nextDue.isAfter(range.to)) continue;
+    billsDue += b.amount;
+    if (b.nextDue.isAfter(today) && !rent.contains(b.categoryId)) {
+      dial[b.nextDue.day - 1] += b.amount;
+    }
+  }
 
-  final start = AppDate.startOfMonth(month);
-  final monthEnd = AppDate.endOfMonth(month);
-  final now = DateTime.now();
-  final end = now.isBefore(monthEnd) ? now : monthEnd;
-
-  final previousStart = AppDate.addMonths(start, -1);
-  final previousMonthEnd = AppDate.endOfMonth(previousStart);
-  final sameSpan = previousStart.add(end.difference(start));
-  final previousEnd = sameSpan.isAfter(previousMonthEnd)
-      ? previousMonthEnd
-      : sameSpan;
-
-  return (
-    current: await repo.sumFor(from: start, to: end, type: TxType.expense),
-    previous: await repo.sumFor(
-      from: previousStart,
-      to: previousEnd,
-      type: TxType.expense,
+  return HomeData(
+    outlook: MonthOutlook(
+      today: today,
+      spentByDay: spent,
+      billsDue: billsDue,
+      billsPaidToday: billsPaidToday,
+      budget: overall?.budget.limit,
     ),
+    dialByDay: dial,
+    entries: entries,
+    bills: bills,
+    accounts: await repo.accounts(),
+    balances: await repo.accountBalances(),
   );
 });
 
@@ -197,36 +341,17 @@ final categoriesProvider = FutureProvider.family<List<Category>, TxType>((
   return ref.watch(repositoryProvider).categories(type: type);
 });
 
-/// Transactions for the selected month, hydrated and newest-first.
-final monthTransactionsProvider = FutureProvider<List<TxnView>>((ref) async {
+/// Activity in the selected month, newest first.
+final monthEntriesProvider = FutureProvider<List<Entry>>((ref) {
   ref.watch(revisionProvider);
-  final repo = ref.watch(repositoryProvider);
   final range = _monthRange(ref.watch(selectedMonthProvider));
-  final txns = await repo.transactions(from: range.from, to: range.to);
-  return repo.hydrate(txns);
+  return ref.watch(repositoryProvider).entries(from: range.from, to: range.to);
 });
 
-/// Month transactions grouped into day sections, newest day first.
-typedef DaySection = ({DateTime day, int net, List<TxnView> items});
-
-final groupedTransactionsProvider = FutureProvider<List<DaySection>>((
-  ref,
-) async {
-  final views = await ref.watch(monthTransactionsProvider.future);
-  final sections = <DateTime, List<TxnView>>{};
-  for (final v in views) {
-    final key = AppDate.startOfDay(v.txn.date);
-    (sections[key] ??= <TxnView>[]).add(v);
-  }
-  final keys = sections.keys.toList()..sort((a, b) => b.compareTo(a));
-  return [
-    for (final k in keys)
-      (
-        day: k,
-        net: sections[k]!.fold<int>(0, (sum, v) => sum + v.txn.signed),
-        items: sections[k]!,
-      ),
-  ];
+/// Activity from every month, for search. Only read once someone searches.
+final allEntriesProvider = FutureProvider.autoDispose<List<Entry>>((ref) {
+  ref.watch(revisionProvider);
+  return ref.watch(repositoryProvider).entries();
 });
 
 final breakdownProvider = FutureProvider.family<List<CategoryTotal>, TxType>((
@@ -248,23 +373,37 @@ final breakdownProvider = FutureProvider.family<List<CategoryTotal>, TxType>((
       );
 });
 
-final dailySeriesProvider =
-    FutureProvider.family<List<({DateTime day, int total})>, TxType>((
-      ref,
-      type,
-    ) async {
-      ref.watch(revisionProvider);
-      final range = _monthRange(ref.watch(selectedMonthProvider));
-      return ref
-          .watch(repositoryProvider)
-          .dailySeries(from: range.from, to: range.to, type: type);
-    });
+/// Totals per day for the selected month, and for the whole month before it.
+typedef MonthPair = ({List<int> current, List<int> previous});
 
+final monthPairProvider = FutureProvider.family<MonthPair, TxType>((
+  ref,
+  type,
+) async {
+  ref.watch(revisionProvider);
+  final repo = ref.watch(repositoryProvider);
+  final month = ref.watch(selectedMonthProvider);
+
+  Future<List<int>> days(DateTime m) async {
+    final range = _monthRange(m);
+    final series = await repo.dailySeries(
+      from: range.from,
+      to: range.to,
+      type: type,
+    );
+    return [for (final d in series) d.total];
+  }
+
+  return (
+    current: await days(month),
+    previous: await days(AppDate.addMonths(month, -1)),
+  );
+});
+
+/// Budgets against this month's spending, whatever month Spending is showing.
 final budgetStatusesProvider = FutureProvider<List<BudgetStatus>>((ref) async {
   ref.watch(revisionProvider);
-  return ref
-      .watch(repositoryProvider)
-      .budgetStatuses(ref.watch(selectedMonthProvider));
+  return ref.watch(repositoryProvider).budgetStatuses(ref.watch(todayProvider));
 });
 
 /// Budgets that have tripped their alert threshold, worst first.
@@ -280,6 +419,11 @@ final goalsProvider = FutureProvider<List<Goal>>((ref) async {
   return ref.watch(repositoryProvider).goals();
 });
 
+final peopleProvider = FutureProvider<List<PersonLedger>>((ref) async {
+  ref.watch(revisionProvider);
+  return ref.watch(repositoryProvider).people();
+});
+
 // ---------------------------------------------------------------- settings
 
 @immutable
@@ -289,6 +433,9 @@ class SettingsState {
     required this.hideAmounts,
     required this.budgetAlerts,
     required this.themeMode,
+    this.onboarded = true,
+    this.billReminders,
+    this.lastBackup,
   });
 
   final String userName;
@@ -296,16 +443,31 @@ class SettingsState {
   final bool budgetAlerts;
   final ThemeMode themeMode;
 
+  /// Whether the welcome is behind them.
+  final bool onboarded;
+
+  /// Null until the user has said either way.
+  final bool? billReminders;
+
+  /// Null until the first backup.
+  final DateTime? lastBackup;
+
   SettingsState copyWith({
     String? userName,
     bool? hideAmounts,
     bool? budgetAlerts,
     ThemeMode? themeMode,
+    bool? onboarded,
+    bool? billReminders,
+    DateTime? lastBackup,
   }) => SettingsState(
     userName: userName ?? this.userName,
     hideAmounts: hideAmounts ?? this.hideAmounts,
     budgetAlerts: budgetAlerts ?? this.budgetAlerts,
     themeMode: themeMode ?? this.themeMode,
+    onboarded: onboarded ?? this.onboarded,
+    billReminders: billReminders ?? this.billReminders,
+    lastBackup: lastBackup ?? this.lastBackup,
   );
 }
 
@@ -318,6 +480,9 @@ class SettingsController extends Notifier<SettingsState> {
       hideAmounts: s.hideAmounts,
       budgetAlerts: s.budgetAlerts,
       themeMode: s.themeMode,
+      onboarded: s.onboarded,
+      billReminders: s.billReminders,
+      lastBackup: s.lastBackup,
     );
   }
 
@@ -334,6 +499,21 @@ class SettingsController extends Notifier<SettingsState> {
   Future<void> setBudgetAlerts(bool v) async {
     await ref.read(settingsStoreProvider).setBudgetAlerts(v);
     state = state.copyWith(budgetAlerts: v);
+  }
+
+  Future<void> setOnboarded(bool v) async {
+    await ref.read(settingsStoreProvider).setOnboarded(v);
+    state = state.copyWith(onboarded: v);
+  }
+
+  Future<void> setBillReminders(bool v) async {
+    await ref.read(settingsStoreProvider).setBillReminders(v);
+    state = state.copyWith(billReminders: v);
+  }
+
+  Future<void> setLastBackup(DateTime v) async {
+    await ref.read(settingsStoreProvider).setLastBackup(v);
+    state = state.copyWith(lastBackup: v);
   }
 
   Future<void> setThemeMode(ThemeMode v) async {

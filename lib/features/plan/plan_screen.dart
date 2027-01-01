@@ -2,156 +2,143 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/app_colors.dart';
-import '../../core/widgets/pills.dart';
+import '../../core/theme/app_dimens.dart';
+import '../../core/theme/app_palette.dart';
+import '../../core/utils/app_date.dart';
+import '../../core/widgets/amount_text.dart';
+import '../../core/widgets/buttons.dart';
 import '../../data/models/models.dart';
-import '../../data/repository/finance_repository.dart';
+import '../../data/models/month_outlook.dart';
 import '../../providers/providers.dart';
+import '../../providers/reminders_controller.dart';
 import '../shell/bottom_nav.dart';
+import 'edit_bill_sheet.dart';
 import 'edit_budget_sheet.dart';
 import 'edit_goal_sheet.dart';
-import 'plan_list_screens.dart';
+import 'goal_screen.dart';
+import 'widgets/bill_row.dart';
 import 'widgets/budget_row.dart';
 import 'widgets/goal_card.dart';
-import '../../core/theme/app_palette.dart';
-import 'goal_menu.dart';
 
-/// Goals (savings targets) on top, budgets (monthly spending ceilings) below.
-class PlanScreen extends ConsumerWidget {
+/// What is left this month, what is being saved for, and what is coming up.
+/// Always about the current month.
+class PlanScreen extends ConsumerStatefulWidget {
   const PlanScreen({super.key});
 
-  static const _goalPreview = 1;
-  static const _budgetPreview = 4;
+  @override
+  ConsumerState<PlanScreen> createState() => _PlanScreenState();
+}
+
+class _PlanScreenState extends ConsumerState<PlanScreen> {
+  /// Goals shown before "Show more".
+  static const _preview = 4;
+
+  bool _allGoals = false;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final p = context.palette;
-    final goals = ref.watch(goalsProvider).value ?? const <Goal>[];
-    final budgets =
-        ref.watch(budgetStatusesProvider).value ?? const <BudgetStatus>[];
+    final today = ref.watch(todayProvider);
+    final home = ref.watch(homeProvider).value;
+    final goals = ref.watch(goalsProvider).value;
+    final statuses = ref.watch(budgetStatusesProvider).value;
+    final bills = home?.bills;
+
+    // The first budget on all spending is the month's own, and leads the
+    // screen instead of sitting in the list.
+    final overall = statuses
+        ?.where((s) => s.budget.categoryId == null)
+        .firstOrNull
+        ?.budget;
+    final budgets = statuses?.where((s) => s.budget.id != overall?.id).toList();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
+      value: (p.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
         backgroundColor: p.scaffold,
         body: SafeArea(
           bottom: false,
-          child: CustomScrollView(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              10,
+              16,
+              kNavBarScrollPadding,
             ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 20, 0),
-                  child: Row(
-                    children: [
-                      Text(
-                        'My Plan',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const Spacer(),
-                      CircleIconButton(
-                        icon: Icons.add_rounded,
-                        size: 44,
-                        iconSize: 23,
-                        background: p.ink,
-                        foreground: p.surface,
-                        tooltip: 'New goal or budget',
-                        onTap: () => _showAddMenu(context),
-                      ),
-                      const SizedBox(width: 10),
-                      CircleIconButton(
-                        icon: Icons.north_east_rounded,
-                        size: 44,
-                        iconSize: 19,
-                        tooltip: 'All goals',
-                        onTap: () => GoalsScreen.open(context),
-                      ),
-                    ],
-                  ),
-                ),
+            children: [
+              if (home != null && statuses != null)
+                _MonthLeft(outlook: home.outlook, budget: overall),
+              _Heading(
+                'Goals',
+                addLabel: 'Add a goal',
+                onAdd: () => EditGoalSheet.show(context),
               ),
-
-              // ---- Goals
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
-                  child: SectionHeader(
-                    title: 'Goals',
-                    trailingLabel: 'View All',
-                    onTrailingTap: () => GoalsScreen.open(context),
-                  ),
-                ),
-              ),
-              if (goals.isEmpty)
-                SliverToBoxAdapter(
-                  child: _EmptyBlock(
-                    icon: Icons.flag_rounded,
-                    title: 'No goals yet',
-                    body:
-                        'Set a savings target and Kharcha will track whether you are on schedule.',
-                    actionLabel: 'Add a goal',
-                    onAction: () => EditGoalSheet.show(context),
-                  ),
+              if (goals != null && goals.isEmpty)
+                _EmptyCard(
+                  text: 'Saving for something? Give it a picture and a target.',
+                  action: 'Add a goal',
+                  onTap: () => EditGoalSheet.show(context),
                 )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  sliver: SliverList.separated(
-                    itemCount: goals.length.clamp(0, _goalPreview),
-                    separatorBuilder: (_, _) => const SizedBox(height: 14),
-                    itemBuilder: (context, i) => GoalCard(
-                      goal: goals[i],
-                      onTap: () =>
-                          EditGoalSheet.show(context, existing: goals[i]),
-                      onMenu: () => showGoalMenu(context, ref, goals[i]),
+              else if (goals != null) ...[
+                _goalGrid(goals),
+                if (goals.length > _preview)
+                  ShowMoreButton(
+                    hidden: goals.length - _preview,
+                    expanded: _allGoals,
+                    onPressed: () => setState(() => _allGoals = !_allGoals),
+                  ),
+              ],
+              _Heading(
+                'Budgets',
+                addLabel: 'Add a budget',
+                onAdd: () => EditBudgetSheet.show(context),
+              ),
+              if (budgets != null && budgets.isEmpty)
+                _EmptyCard(
+                  text: 'Keep one kind of spending in check, like groceries.',
+                  action: 'Add a budget',
+                  onTap: () => EditBudgetSheet.show(context),
+                )
+              else if (budgets != null)
+                Material(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(28),
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      children: [
+                        for (final s in budgets)
+                          BudgetRow(
+                            status: s,
+                            today: today,
+                            onTap: () => EditBudgetSheet.show(
+                              context,
+                              existing: s.budget,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-
-              // ---- Budgets
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 26, 20, 14),
-                  child: SectionHeader(
-                    title: 'Budgets',
-                    trailingLabel: 'View All',
-                    onTrailingTap: () => BudgetsScreen.open(context),
-                  ),
-                ),
+              _Heading(
+                'Bills',
+                addLabel: 'Add a bill',
+                onAdd: () => EditBillSheet.show(context),
               ),
-              if (budgets.isEmpty)
-                SliverToBoxAdapter(
-                  child: _EmptyBlock(
-                    icon: Icons.pie_chart_rounded,
-                    title: 'No budgets yet',
-                    body:
-                        'Cap a category each month and get a warning before you overspend.',
-                    actionLabel: 'Add a budget',
-                    onAction: () => EditBudgetSheet.show(context),
-                  ),
+              if (bills != null && bills.isEmpty)
+                _EmptyCard(
+                  text:
+                      'Add rent, electricity and the rest, and they are kept '
+                      'out of what’s safe to spend.',
+                  action: 'Add a bill',
+                  onTap: () => EditBillSheet.show(context),
                 )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  sliver: SliverList.separated(
-                    itemCount: budgets.length.clamp(0, _budgetPreview),
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, i) => BudgetRow(
-                      status: budgets[i],
-                      onTap: () => EditBudgetSheet.show(
-                        context,
-                        existing: budgets[i].budget,
-                      ),
-                    ),
-                  ),
-                ),
-              const SliverToBoxAdapter(
-                child: SizedBox(height: kNavBarScrollPadding),
-              ),
+              else if (bills != null) ...[
+                for (final b in bills) BillRow(bill: b, today: today),
+                const _ReminderOffer(),
+              ],
             ],
           ),
         ),
@@ -159,133 +146,200 @@ class PlanScreen extends ConsumerWidget {
     );
   }
 
-  void _showAddMenu(BuildContext context) {
+  Widget _goalGrid(List<Goal> goals) {
     final p = context.palette;
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          color: p.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: EdgeInsets.only(
-          top: 10,
-          bottom: 16 + MediaQuery.viewPaddingOf(ctx).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: p.track,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 10),
-            ListTile(
-              leading: const Icon(Icons.flag_rounded, color: AppColors.brand),
-              title: const Text(
-                'New goal',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('Save towards something specific'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                EditGoalSheet.show(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.pie_chart_rounded,
-                color: AppColors.catBlue,
-              ),
-              title: const Text(
-                'New budget',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('Cap your spending for a month'),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                EditBudgetSheet.show(context);
-              },
-            ),
-          ],
-        ),
+    final shown = _allGoals ? goals : goals.take(_preview).toList();
+    return GridView.builder(
+      shrinkWrap: true,
+      primary: false,
+      padding: EdgeInsets.zero,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        mainAxisExtent: GoalCard.height,
+      ),
+      itemCount: shown.length,
+      itemBuilder: (context, i) => GoalCard(
+        goal: shown[i],
+        background: i == 0 ? p.accent : p.hero,
+        onTap: () => GoalScreen.open(context, shown[i].id),
       ),
     );
   }
 }
 
-class _EmptyBlock extends StatelessWidget {
-  const _EmptyBlock({
-    required this.icon,
-    required this.title,
-    required this.body,
-    required this.actionLabel,
-    required this.onAction,
+/// "Left for January", with the budget and the bills it allows for.
+class _MonthLeft extends ConsumerWidget {
+  const _MonthLeft({required this.outlook, required this.budget});
+
+  final MonthOutlook outlook;
+  final Budget? budget;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = context.palette;
+    final month = AppDate.month(outlook.today);
+    final budget = this.budget;
+    final left = outlook.left;
+    if (budget == null || left == null) {
+      return _EmptyCard(
+        text:
+            'Set one budget for the whole month and Kharcha works out what’s '
+            'safe to spend each day.',
+        action: 'Set a monthly budget',
+        onTap: () => EditBudgetSheet.show(context),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                left < 0 ? 'Over for $month by' : 'Left for $month',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: p.inkSoft,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => EditBudgetSheet.show(context, existing: budget),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(AppSizes.hitArea, AppSizes.hitArea),
+              ),
+              child: const Text('Change'),
+            ),
+          ],
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: AmountText(
+            left.abs(),
+            showDecimals: false,
+            color: left < 0 ? p.expense : p.ink,
+            style: const TextStyle(
+              fontSize: 46,
+              height: 1.1,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -2,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          outlook.billsDue > 0
+              ? 'Of ${ref.rupees(budget.limit)}, with '
+                    '${ref.rupees(outlook.billsDue)} kept for bills'
+              : 'Of ${ref.rupees(budget.limit)}',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: p.inkSoft,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text, {required this.addLabel, required this.onAdd});
+
+  final String text;
+  final String addLabel;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 16, bottom: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        IconButton(
+          onPressed: onAdd,
+          tooltip: addLabel,
+          color: context.palette.accentText,
+          icon: const Icon(Icons.add_rounded),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Offered once, under the first bills. After that it lives in Settings.
+class _ReminderOffer extends ConsumerWidget {
+  const _ReminderOffer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wanted = ref.watch(settingsProvider.select((s) => s.billReminders));
+    if (wanted != null) return const SizedBox.shrink();
+    final p = context.palette;
+    final controller = ref.read(remindersProvider.notifier);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Get a reminder the day before a bill is due, and on the day.',
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+          const SizedBox(height: 14),
+          PrimaryButton(
+            label: 'Remind me',
+            onPressed: () => controller.turn(on: true),
+          ),
+          TextButton(
+            onPressed: () => controller.turn(on: false),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: const Text('No thanks'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyCard extends StatelessWidget {
+  const _EmptyCard({
+    required this.text,
+    required this.action,
+    required this.onTap,
   });
 
-  final IconData icon;
-  final String title;
-  final String body;
-  final String actionLabel;
-  final VoidCallback onAction;
+  final String text;
+  final String action;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
-        decoration: BoxDecoration(
-          color: p.surface,
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: p.softShadow,
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 34, color: p.inkFaint),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              body,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: p.inkSoft,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: onAction,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.brand,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: Text(
-                actionLabel,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(text, style: Theme.of(context).textTheme.bodyLarge),
+          const SizedBox(height: 14),
+          PrimaryButton(label: action, onPressed: onTap),
+        ],
       ),
     );
   }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_palette.dart';
 
 /// The filled/empty dots above a PIN keypad.
@@ -10,19 +9,19 @@ class PinDots extends StatelessWidget {
     super.key,
     required this.length,
     required this.filled,
-    this.color = AppColors.brand,
+    this.color,
     this.error = false,
   });
 
   final int length;
   final int filled;
-  final Color color;
+  final Color? color;
   final bool error;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final tone = error ? p.expense : color;
+    final tone = error ? p.expense : color ?? p.accentText;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -105,11 +104,7 @@ class _Key extends StatelessWidget {
         content = Icon(Icons.backspace_outlined, size: 22, color: p.ink);
       case 'bio':
         content = enabled
-            ? const Icon(
-                Icons.fingerprint_rounded,
-                size: 28,
-                color: AppColors.brand,
-              )
+            ? Icon(Icons.fingerprint_rounded, size: 28, color: p.accentText)
             : const SizedBox.shrink();
       default:
         content = Text(

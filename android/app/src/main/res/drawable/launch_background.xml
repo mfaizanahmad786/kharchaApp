@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The splash up to Android 11, laid out as later versions do it themselves. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/launch_background" />
+    <item android:drawable="@color/splash_background" />
+    <item
+        android:drawable="@drawable/splash_mark"
+        android:gravity="center" />
+    <item
+        android:bottom="60dp"
+        android:drawable="@drawable/splash_name"
+        android:gravity="bottom|center_horizontal" />
 </layer-list>

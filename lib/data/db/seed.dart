@@ -4,11 +4,10 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../core/theme/app_colors.dart';
 
-/// First-run content. A brand-new install opens on a populated app rather than
-/// five empty screens, which is also what the design comps show.
+/// What the app starts with: the usual categories and a cash account for a new
+/// phone, or a whole made-up history to look around in.
 ///
-/// The generator is seeded with a fixed value so the demo history is stable
-/// across reinstalls and across devices.
+/// The history comes from a fixed seed, so it is the same on every device.
 abstract final class Seed {
   static const accounts = <Map<String, Object?>>[
     {
@@ -74,7 +73,37 @@ abstract final class Seed {
     'Gift',
   ];
 
-  static Future<void> populate(DatabaseExecutor d) async {
+  /// Categories, and one empty account: without one there is nowhere for
+  /// money to come out of.
+  static Future<void> starter(DatabaseExecutor d) async {
+    final batch = d.batch();
+    for (final c in _categories()) {
+      batch.insert('categories', c);
+    }
+    batch.insert('accounts', {...accounts.first, 'opening_balance': 0});
+    await batch.commit(noResult: true);
+  }
+
+  static List<Map<String, Object?>> _categories() => [
+    for (final (type, specs) in [
+      ('expense', _expenseSpec),
+      ('income', _incomeSpec),
+    ])
+      for (final (i, spec) in specs.indexed)
+        {
+          'id': 'cat_${spec[1]}',
+          'name': spec[0],
+          'icon_name': spec[1],
+          'color_value': spec[2] is int
+              ? spec[2]
+              : AppColors.chartPalette[i % AppColors.chartPalette.length]
+                    .toARGB32(),
+          'type': type,
+          'sort_order': i,
+        },
+  ];
+
+  static Future<void> sample(DatabaseExecutor d) async {
     final rng = Random(20260112);
     final batch = d.batch();
 
@@ -82,52 +111,53 @@ abstract final class Seed {
       batch.insert('accounts', a);
     }
 
-    final expenseCats = <String>[];
-    final expenseWeights = <int>[];
-    final expenseRanges = <List<int>>[];
-    var order = 0;
-    for (final spec in _expenseSpec) {
-      final id = 'cat_${(spec[1] as String)}';
-      final color = spec[2] is int
-          ? spec[2] as int
-          : AppColors.chartPalette[order % AppColors.chartPalette.length]
-                .toARGB32();
-      batch.insert('categories', {
-        'id': id,
-        'name': spec[0],
-        'icon_name': spec[1],
-        'color_value': color,
-        'type': 'expense',
-        'sort_order': order,
-      });
-      expenseCats.add(id);
-      expenseWeights.add(spec[3] as int);
-      expenseRanges.add([spec[4] as int, spec[5] as int]);
-      order++;
+    for (final c in _categories()) {
+      batch.insert('categories', c);
     }
 
-    final incomeCats = <String>[];
-    final incomeWeights = <int>[];
-    final incomeRanges = <List<int>>[];
-    order = 0;
-    for (final spec in _incomeSpec) {
-      final id = 'cat_${(spec[1] as String)}';
-      batch.insert('categories', {
+    List<String> ids(List<List<Object>> specs) => [
+      for (final s in specs) 'cat_${s[1]}',
+    ];
+    List<int> weights(List<List<Object>> specs) => [
+      for (final s in specs) s[3] as int,
+    ];
+    List<List<int>> ranges(List<List<Object>> specs) => [
+      for (final s in specs) [s[4] as int, s[5] as int],
+    ];
+    final expenseCats = ids(_expenseSpec);
+    final expenseWeights = weights(_expenseSpec);
+    final expenseRanges = ranges(_expenseSpec);
+    final incomeCats = ids(_incomeSpec);
+    final incomeWeights = weights(_incomeSpec);
+    final incomeRanges = ranges(_incomeSpec);
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    for (final (id, name, rupees, category, day) in const [
+      ('bill_rent', 'Apartment rent', 55000, 'cat_rent', 3),
+      ('bill_electricity', 'Electricity', 14200, 'cat_bills', 22),
+      ('bill_internet', 'Internet', 4500, 'cat_bills', 25),
+      ('bill_phone', 'Phone', 1500, 'cat_bills', 27),
+    ]) {
+      // Already paid once its day has come round this month.
+      final paid = today.day >= day;
+      batch.insert('bills', {
         'id': id,
-        'name': spec[0],
-        'icon_name': spec[1],
-        'color_value': spec[2],
-        'type': 'income',
-        'sort_order': order,
+        'name': name,
+        'amount': rupees * 100,
+        'category_id': category,
+        'account_id': 'acc_bank',
+        'next_due': DateTime(
+          today.year,
+          today.month + (paid ? 1 : 0),
+          day,
+        ).millisecondsSinceEpoch,
+        'due_day': day,
+        'every_months': 1,
       });
-      incomeCats.add(id);
-      incomeWeights.add(spec[3] as int);
-      incomeRanges.add([spec[4] as int, spec[5] as int]);
-      order++;
     }
 
     final accountIds = accounts.map((a) => a['id']! as String).toList();
-    final now = DateTime.now();
     var txIndex = 0;
 
     // Six months of history, ending today.
@@ -165,7 +195,32 @@ abstract final class Seed {
           'date': rentOn.millisecondsSinceEpoch,
           'note': 'Apartment rent',
           'tags': 'Monthly',
+          'bill_id': 'bill_rent',
+          'bill_due': DateTime(
+            anchor.year,
+            anchor.month,
+            3,
+          ).millisecondsSinceEpoch,
         });
+      }
+
+      // Topping up cash and paying the card from the bank, as people do.
+      // Without these the two everyday accounts only ever go down.
+      final topUpOn = DateTime(anchor.year, anchor.month, 2, 10);
+      if (!topUpOn.isAfter(now)) {
+        for (final (account, rupees, note) in const [
+          ('acc_cash', 60000, 'Cash withdrawal'),
+          ('acc_card', 45000, 'Card payment'),
+        ]) {
+          batch.insert('transfers', {
+            'id': 'mv_${account}_$monthsBack',
+            'amount': rupees * 100,
+            'from_account_id': 'acc_bank',
+            'to_account_id': account,
+            'date': topUpOn.millisecondsSinceEpoch,
+            'note': note,
+          });
+        }
       }
 
       // A couple of extra income events.
@@ -283,6 +338,27 @@ abstract final class Seed {
     ];
     for (final b in budgets) {
       batch.insert('budgets', b);
+    }
+
+    for (final (id, name, rupees, daysAgo) in const [
+      ('person_bilal', 'Bilal', 5000, 11),
+      ('person_sana', 'Sana', 2000, 7),
+      ('person_hamza', 'Hamza', -3500, 4),
+    ]) {
+      final date = DateTime(
+        today.year,
+        today.month,
+        today.day - daysAgo,
+        18,
+      ).millisecondsSinceEpoch;
+      batch.insert('people', {'id': id, 'name': name, 'created_at': date});
+      batch.insert('loans', {
+        'id': 'loan_$id',
+        'person_id': id,
+        'account_id': 'acc_cash',
+        'amount': rupees * 100,
+        'date': date,
+      });
     }
 
     final goalBase = DateTime(

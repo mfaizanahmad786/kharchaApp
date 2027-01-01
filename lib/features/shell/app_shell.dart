@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/reminders/bill_reminders.dart';
+import '../../providers/providers.dart';
+import '../../providers/security_controller.dart';
 import '../home/home_screen.dart';
+import '../plan/pay_bill_sheet.dart';
 import '../plan/plan_screen.dart';
-import '../report/report_screen.dart';
-import '../settings/settings_screen.dart';
+import '../spending/spending_screen.dart';
 import '../transaction/add_transaction_sheet.dart';
+import '../udhaar/udhaar_screen.dart';
 import 'bottom_nav.dart';
 import '../../core/theme/app_palette.dart';
 
-/// Lets any descendant jump tabs — used by "Details >" on Home, for instance.
+/// Lets any descendant jump tabs, as "See all" on Home does.
 class ShellNavigator extends InheritedWidget {
   const ShellNavigator({super.key, required this.go, required super.child});
 
@@ -32,6 +36,33 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   int _index = 0;
   final _navKeys = List.generate(4, (_) => GlobalKey<NavigatorState>());
+
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _followReminder);
+    _followReminder();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// A tapped reminder leads to paying its bill, with Plan behind it.
+  Future<void> _followReminder() async {
+    final billId = await ref.read(phoneRemindersProvider).takeOpened();
+    if (billId == null) return;
+    final bills = await ref.read(repositoryProvider).bills();
+    await ref.read(lockGateProvider.notifier).opened;
+    if (!mounted) return;
+    _go(2);
+    final bill = bills.where((b) => b.id == billId).firstOrNull;
+    if (bill != null) await PayBillSheet.show(context, bill);
+  }
 
   void _go(int i) {
     if (i == _index) {
@@ -74,9 +105,9 @@ class _AppShellState extends ConsumerState<AppShell> {
             index: _index,
             children: [
               _TabHost(navKey: _navKeys[0], child: const HomeScreen()),
-              _TabHost(navKey: _navKeys[1], child: const ReportScreen()),
+              _TabHost(navKey: _navKeys[1], child: const SpendingScreen()),
               _TabHost(navKey: _navKeys[2], child: const PlanScreen()),
-              _TabHost(navKey: _navKeys[3], child: const SettingsScreen()),
+              _TabHost(navKey: _navKeys[3], child: const UdhaarScreen()),
             ],
           ),
           bottomNavigationBar: KharchaBottomNav(

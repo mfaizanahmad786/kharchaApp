@@ -33,8 +33,9 @@ class _EditGoalSheetState extends ConsumerState<EditGoalSheet> {
   late final TextEditingController _target;
   late final TextEditingController _saved;
   late String _icon;
-  late int _color;
+  late final int _color;
   DateTime? _deadline;
+  String? _error;
 
   @override
   void initState() {
@@ -45,7 +46,7 @@ class _EditGoalSheetState extends ConsumerState<EditGoalSheet> {
       text: g == null ? '' : (g.target / 100).toStringAsFixed(0),
     );
     _saved = TextEditingController(
-      text: g == null ? '0' : (g.saved / 100).toStringAsFixed(0),
+      text: g == null ? '0' : (g.opening / 100).toStringAsFixed(0),
     );
     _icon = g?.iconName ?? 'savings';
     _color = g?.colorValue ?? AppColors.brand.toARGB32();
@@ -68,12 +69,6 @@ class _EditGoalSheetState extends ConsumerState<EditGoalSheet> {
       initialDate: _deadline ?? DateTime(now.year + 1, now.month),
       firstDate: now,
       lastDate: DateTime(now.year + 30),
-      builder: (context, child) => Theme(
-        data: Theme.of(
-          context,
-        ).copyWith(colorScheme: ColorScheme.light(primary: Color(_color))),
-        child: child!,
-      ),
     );
     if (picked != null) setState(() => _deadline = picked);
   }
@@ -84,13 +79,7 @@ class _EditGoalSheetState extends ConsumerState<EditGoalSheet> {
     final saved = Money.parse(_saved.text) ?? 0;
 
     if (name.isEmpty || target <= 0) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Give the goal a name and a target above zero.'),
-          ),
-        );
+      setState(() => _error = 'Give the goal a name and a target above zero.');
       return;
     }
 
@@ -102,7 +91,7 @@ class _EditGoalSheetState extends ConsumerState<EditGoalSheet> {
       iconName: _icon,
       colorValue: _color,
       target: target,
-      saved: saved,
+      opening: saved,
       createdAt: existing?.createdAt ?? DateTime.now(),
       deadline: _deadline,
       // Saving an edit must not quietly change which goal is featured.
@@ -112,24 +101,16 @@ class _EditGoalSheetState extends ConsumerState<EditGoalSheet> {
     if (mounted) Navigator.of(context).pop();
   }
 
-  Future<void> _delete() async {
-    final g = widget.existing;
-    if (g == null) return;
-    await ref.read(actionsProvider).deleteGoal(g.id);
-    if (mounted) Navigator.of(context).pop();
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return EditorSheetShell(
-      title: widget.existing == null ? 'New Goal' : 'Edit Goal',
-      accent: Color(_color),
+      title: widget.existing == null ? 'New goal' : 'Edit goal',
       onSave: _save,
-      onDelete: widget.existing == null ? null : _delete,
+      error: _error,
       saveLabel: widget.existing == null ? 'Create goal' : 'Save changes',
       children: [
-        EditorField(label: 'Name', controller: _name, hint: 'House by the Sea'),
+        EditorField(label: 'Name', controller: _name, hint: 'A car'),
         const SizedBox(height: 18),
         Row(
           children: [
@@ -138,32 +119,25 @@ class _EditGoalSheetState extends ConsumerState<EditGoalSheet> {
                 label: 'Target',
                 controller: _target,
                 hint: '0',
-                prefix: '$kCurrencySymbol ',
+                prefix: kCurrencySymbol,
                 keyboardType: TextInputType.number,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: EditorField(
-                label: 'Already saved',
+                label: widget.existing == null
+                    ? 'Already saved'
+                    : 'Saved at the start',
                 controller: _saved,
                 hint: '0',
-                prefix: '$kCurrencySymbol ',
+                prefix: kCurrencySymbol,
                 keyboardType: TextInputType.number,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 18),
-        Text(
-          'Deadline',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: p.inkSoft,
-          ),
-        ),
-        const SizedBox(height: 8),
+        const EditorLabel('Deadline'),
         Material(
           color: p.surface,
           borderRadius: BorderRadius.circular(16),
@@ -205,34 +179,11 @@ class _EditGoalSheetState extends ConsumerState<EditGoalSheet> {
             ),
           ),
         ),
-        const SizedBox(height: 18),
-        Text(
-          'Icon',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: p.inkSoft,
-          ),
-        ),
-        const SizedBox(height: 8),
+        const EditorLabel('Icon'),
         IconPickerRow(
           selected: _icon,
           color: Color(_color),
           onSelect: (v) => setState(() => _icon = v),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          'Colour',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: p.inkSoft,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ColorPickerRow(
-          selected: _color,
-          onSelect: (v) => setState(() => _color = v),
         ),
       ],
     );

@@ -19,7 +19,7 @@ void main() {
     db = await AppDatabase.open(
       path: inMemoryDatabasePath,
       factory: databaseFactoryFfi,
-      seed: false,
+      firstRows: FirstRows.none,
     );
     repo = FinanceRepository(db);
 
@@ -29,7 +29,7 @@ void main() {
         name: 'Cash',
         iconName: 'cash',
         colorValue: 0xFF000000,
-        openingBalance: 100000, // ₨1,000
+        openingBalance: 100000, // Rs\u00A01,000
       ),
     );
     await repo.upsertCategory(
@@ -309,7 +309,6 @@ void main() {
         iconName: 'savings',
         colorValue: 0xFF000000,
         target: 100000,
-        saved: 0,
         // Every seeded goal shares a creation time, which is what made the
         // ordering fragile in the first place.
         createdAt: DateTime(2026, 1, 1),
@@ -355,24 +354,266 @@ void main() {
       expect((await repo.goals()).any((g) => g.pinned), isFalse);
     });
 
-    test('contributions accumulate and never go below zero', () async {
-      await repo.upsertGoal(
-        Goal(
-          id: 'g',
-          name: 'Car',
-          iconName: 'car',
-          colorValue: 0xFF000000,
-          target: 100000,
-          saved: 0,
-          createdAt: DateTime(2026, 1, 1),
-        ),
+    test('money moves between an account and a goal', () async {
+      await seedGoal('car');
+      final when = DateTime(2026, 6, 5);
+      await repo.addGoalMove(
+        goalId: 'car',
+        accountId: 'acc',
+        amount: 30000,
+        date: when,
       );
+      final out = await repo.addGoalMove(
+        goalId: 'car',
+        accountId: 'acc',
+        amount: -10000,
+        date: when,
+      );
+      expect((await repo.goals()).single.saved, 20000);
+      expect(await repo.accountBalances(), {'acc': 80000});
+      expect(await repo.currentBalance(), 80000);
+      expect((await repo.totals(june, juneEnd)).expense, 0);
 
-      await repo.contributeToGoal('g', 30000);
+      await repo.deleteGoalMove(out);
       expect((await repo.goals()).single.saved, 30000);
 
-      await repo.contributeToGoal('g', -999999);
-      expect((await repo.goals()).single.saved, 0);
+      // Editing the goal must not count the moved money twice.
+      await repo.upsertGoal((await repo.goals()).single);
+      expect((await repo.goals()).single.saved, 30000);
+
+      await repo.deleteGoal('car');
+      expect(await repo.currentBalance(), 100000);
+    });
+
+    test('a goal keeps its money when the account or history goes', () async {
+      await seedGoal('car');
+      Future<void> put(String account) => repo.addGoalMove(
+        goalId: 'car',
+        accountId: account,
+        amount: 30000,
+        date: DateTime(2026, 6, 5),
+      );
+      await repo.upsertAccount(
+        const Account(
+          id: 'bank',
+          name: 'Bank',
+          iconName: 'bank',
+          colorValue: 0xFF000000,
+          openingBalance: 50000,
+        ),
+      );
+      await put('bank');
+      await put('acc');
+      await repo.deleteAccount('bank');
+      expect((await repo.goals()).single.saved, 60000);
+
+      await repo.clearTransactions();
+      expect((await repo.goals()).single.saved, 60000);
+    });
+
+    test('the balance after a transaction leaves out money in goals', () async {
+      await seedGoal('car');
+      await repo.addGoalMove(
+        goalId: 'car',
+        accountId: 'acc',
+        amount: 30000,
+        date: DateTime(2026, 6, 5),
+      );
+      await add(1000, TxType.expense, 'food', DateTime(2026, 6, 4));
+      await add(1000, TxType.expense, 'food', DateTime(2026, 6, 6));
+      final views = await repo.hydrate(await repo.transactions());
+      expect(views.map((v) => v.runningBalance), [68000, 99000]);
+    });
+
+    test('says what to save each month', () {
+      Goal goal({DateTime? by, int saved = 0}) => Goal(
+        id: 'g',
+        name: 'Car',
+        iconName: 'car',
+        colorValue: 0,
+        target: 100000,
+        opening: saved,
+        createdAt: may,
+        deadline: by,
+      );
+      final today = DateTime(2026, 6, 20);
+      expect(goal(by: DateTime(2026, 10)).monthlyNeeded(today), 25000);
+      expect(goal(by: DateTime(2026, 6, 30)).monthlyNeeded(today), 100000);
+      expect(goal().monthlyNeeded(today), isNull);
+      expect(goal(by: may).monthlyNeeded(today), isNull);
+      expect(
+        goal(by: DateTime(2026, 10), saved: 100000).monthlyNeeded(today),
+        isNull,
+      );
+    });
+  });
+
+  group('bills', () {
+    Future<Bill> seedBill({int every = 1}) async {
+      final bill = Bill(
+        id: 'rent',
+        name: 'Rent',
+        amount: 50000,
+        categoryId: 'food',
+        accountId: 'acc',
+        nextDue: DateTime(2026, 1, 31),
+        dueDay: 31,
+        everyMonths: every,
+      );
+      await repo.upsertBill(bill);
+      return bill;
+    }
+
+    Future<DateTime> due() async => (await repo.bills()).single.nextDue;
+    Future<String> pay() async => repo.payBill(
+      (await repo.bills()).single,
+      amount: 48000,
+      accountId: 'acc',
+      date: DateTime(2026, 6, 2),
+    );
+
+    test('paying records spending and moves the due date on', () async {
+      await seedBill();
+      await pay();
+      expect(await due(), DateTime(2026, 2, 28));
+      await pay();
+      // Back to the 31st after the short month.
+      expect(await due(), DateTime(2026, 3, 31));
+      expect((await repo.totals(june, juneEnd)).expense, 96000);
+      expect((await repo.transactions()).first.note, 'Rent');
+    });
+
+    test('longer repeats cross the year', () async {
+      final bill = await seedBill(every: 12);
+      expect(bill.dueAfter(bill.nextDue), DateTime(2027, 1, 31));
+    });
+
+    test('deleting a payment makes the bill due again, and back', () async {
+      await seedBill();
+      await pay();
+      final txn = (await repo.transactions()).single;
+      await repo.deleteTransaction(txn.id);
+      expect(await due(), DateTime(2026, 1, 31));
+      await repo.restoreTransaction(txn);
+      expect(await due(), DateTime(2026, 2, 28));
+    });
+
+    test('deleting an older payment leaves the due date alone', () async {
+      await seedBill();
+      final first = await pay();
+      await pay();
+      await repo.deleteTransaction(first);
+      expect(await due(), DateTime(2026, 3, 31));
+    });
+
+    test('editing a payment keeps it tied to its bill', () async {
+      await seedBill();
+      final id = await pay();
+      final txn = (await repo.transactionById(id))!;
+      await repo.updateTransaction(txn.copyWith(amount: 47000));
+      await repo.deleteTransaction(id);
+      expect(await due(), DateTime(2026, 1, 31));
+    });
+
+    test('deleting a bill keeps its payments', () async {
+      await seedBill();
+      await pay();
+      await repo.deleteBill('rent');
+      expect((await repo.transactions()).single.billId, isNull);
+    });
+
+    test('a category a bill uses cannot be deleted', () async {
+      await seedBill();
+      expect(await repo.deleteCategory('food'), isFalse);
+    });
+  });
+
+  group('editing in place', () {
+    test('renaming an account keeps its transactions', () async {
+      await add(20000, TxType.expense, 'food', DateTime(2026, 6, 3));
+      final account = (await repo.accounts()).single;
+
+      await repo.upsertAccount(account.copyWith(name: 'Wallet'));
+
+      expect((await repo.accounts()).single.name, 'Wallet');
+      expect(await repo.transactions(accountId: 'acc'), hasLength(1));
+    });
+
+    test('a category in use can be renamed', () async {
+      await add(20000, TxType.expense, 'food', DateTime(2026, 6, 3));
+      final food = (await repo.categories()).firstWhere((c) => c.id == 'food');
+
+      await repo.upsertCategory(food.copyWith(name: 'Eating out'));
+
+      final after = (await repo.categories()).firstWhere((c) => c.id == 'food');
+      expect(after.name, 'Eating out');
+      expect(await repo.transactions(categoryId: 'food'), hasLength(1));
+    });
+  });
+
+  group('transfers', () {
+    setUp(
+      () => repo.upsertAccount(
+        const Account(
+          id: 'bank',
+          name: 'Bank',
+          iconName: 'bank',
+          colorValue: 0xFF000000,
+          openingBalance: 500000,
+        ),
+      ),
+    );
+
+    test('move money between accounts without changing the total', () async {
+      await add(20000, TxType.expense, 'food', DateTime(2026, 6, 3));
+      await add(70000, TxType.income, 'pay', DateTime(2026, 6, 3));
+      final before = await repo.currentBalance();
+
+      final id = await repo.addTransfer(
+        amount: 30000,
+        fromAccountId: 'bank',
+        toAccountId: 'acc',
+        date: DateTime(2026, 6, 4),
+      );
+
+      expect(await repo.accountBalances(), {'acc': 180000, 'bank': 470000});
+      expect(await repo.currentBalance(), before);
+      expect((await repo.totals(june, juneEnd)).expense, 20000);
+
+      await repo.deleteTransfer(id);
+      expect(await repo.accountBalances(), {'acc': 150000, 'bank': 500000});
+    });
+
+    test('deleting one account leaves the other’s balance alone', () async {
+      await repo.addTransfer(
+        amount: 30000,
+        fromAccountId: 'bank',
+        toAccountId: 'acc',
+        date: DateTime(2026, 6, 4),
+      );
+      await repo.addTransfer(
+        amount: 5000,
+        fromAccountId: 'acc',
+        toAccountId: 'bank',
+        date: DateTime(2026, 6, 5),
+      );
+
+      await repo.deleteAccount('bank');
+
+      expect(await repo.accountBalances(), {'acc': 125000});
+      expect(await repo.transfers(from: june, to: juneEnd), isEmpty);
+      expect(await repo.currentBalance(), 125000);
+    });
+
+    test('are cleared along with transactions', () async {
+      await repo.addTransfer(
+        amount: 30000,
+        fromAccountId: 'bank',
+        toAccountId: 'acc',
+        date: DateTime(2026, 6, 4),
+      );
+      await repo.clearTransactions();
+      expect(await repo.accountBalances(), {'acc': 100000, 'bank': 500000});
     });
   });
 }

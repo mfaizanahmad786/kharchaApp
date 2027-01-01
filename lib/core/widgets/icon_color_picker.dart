@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_art.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_fonts.dart';
 import '../theme/app_palette.dart';
+import 'art_image.dart';
+import 'buttons.dart';
 
 /// Horizontal icon strip used by the goal and budget editors.
 class IconPickerRow extends StatelessWidget {
@@ -21,9 +24,17 @@ class IconPickerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final names = AppIcons.names;
+    // Several names share a drawing; offer each picture once.
+    final seen = {?AppArt.assetFor(selected)};
+    final names = [
+      for (final n in AppIcons.names)
+        if (n == selected ||
+            AppArt.assetFor(n) == null ||
+            seen.add(AppArt.assetFor(n)!))
+          n,
+    ];
     return SizedBox(
-      height: 52,
+      height: 56,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: names.length,
@@ -35,18 +46,20 @@ class IconPickerRow extends StatelessWidget {
             onTap: () => onSelect(name),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 48,
-              height: 48,
+              width: 56,
+              height: 56,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: isSelected ? color : p.surface,
-                borderRadius: BorderRadius.circular(15),
-                boxShadow: p.softShadow,
+                color: p.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  width: 2,
+                  color: isSelected
+                      ? p.accentText
+                      : p.accentText.withValues(alpha: 0),
+                ),
               ),
-              child: Icon(
-                AppIcons.byName(name),
-                size: 22,
-                color: isSelected ? Colors.white : p.inkSoft,
-              ),
+              child: ArtImage(iconName: name, color: color, size: 40),
             ),
           );
         },
@@ -105,6 +118,62 @@ class ColorPickerRow extends StatelessWidget {
   }
 }
 
+/// The heading over a field in an editor.
+class EditorLabel extends StatelessWidget {
+  const EditorLabel(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 8),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: context.palette.inkSoft,
+      ),
+    ),
+  );
+}
+
+/// One choice of several in an editor.
+class EditorChoice extends StatelessWidget {
+  const EditorChoice({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      backgroundColor: p.surface,
+      selectedColor: p.accent,
+      side: BorderSide.none,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      labelStyle: TextStyle(
+        fontFamily: AppFonts.family,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: selected ? Colors.white : p.ink,
+      ),
+    );
+  }
+}
+
 /// Labelled text field used across the editors.
 class EditorField extends StatelessWidget {
   const EditorField({
@@ -154,6 +223,8 @@ class EditorField extends StatelessWidget {
             decoration: InputDecoration(
               border: InputBorder.none,
               hintText: hint,
+              // Shows the prefix before the field is tapped, not only after.
+              floatingLabelBehavior: FloatingLabelBehavior.always,
               prefixText: prefix,
               prefixStyle: TextStyle(
                 fontFamily: AppFonts.family,
@@ -183,16 +254,19 @@ class EditorSheetShell extends StatelessWidget {
     required this.children,
     required this.onSave,
     this.saveLabel = 'Save',
-    this.accent = AppColors.brand,
     this.onDelete,
+    this.error,
   });
 
   final String title;
   final List<Widget> children;
   final VoidCallback onSave;
   final String saveLabel;
-  final Color accent;
   final VoidCallback? onDelete;
+
+  /// Why saving did not work. Shown by the button, because a snack bar would
+  /// open behind the sheet.
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
@@ -226,11 +300,13 @@ class EditorSheetShell extends StatelessWidget {
                   if (onDelete != null)
                     IconButton(
                       onPressed: onDelete,
+                      tooltip: 'Delete',
                       icon: const Icon(Icons.delete_outline_rounded),
                       color: p.expense,
                     ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'Close',
                     icon: const Icon(Icons.close_rounded),
                     color: p.inkSoft,
                   ),
@@ -248,26 +324,26 @@ class EditorSheetShell extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-              child: SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: FilledButton(
-                  onPressed: onSave,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
+              child: Column(
+                children: [
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: p.expense,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    saveLabel,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
+                  PrimaryButton(label: saveLabel, onPressed: onSave),
+                ],
               ),
             ),
           ],

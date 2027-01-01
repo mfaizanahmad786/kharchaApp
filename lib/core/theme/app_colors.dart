@@ -6,35 +6,30 @@ import 'package:flutter/material.dart';
 /// borders, shadows, the positive and negative hues — lives in [AppPalette]
 /// and is read from the theme as `context.palette`.
 abstract final class AppColors {
-  // Brand
-  //
-  // Green is a far more luminous hue than the violet this replaced, so the
-  // ramp sits deliberately deeper: a like-for-like swap of the old lightness
-  // would have dropped white-on-brand below a readable contrast.
-  static const brand = Color(0xFF059669);
-  static const brandDark = Color(0xFF047857);
-  static const brandLight = Color(0xFF10B981);
-  static const brandLighter = Color(0xFF34D399);
-  static const brandSoft = Color(0xFFD1FAE5);
+  // Brand. White on [brand] is 6.6:1 and [night] on [lime] is 16:1.
+  static const brand = Color(0xFF3B40F2);
+  static const brandDark = Color(0xFF2528B8);
+  static const brandSoft = Color(0xFFDFE1FF);
 
-  /// The header gradient on Home.
-  ///
-  /// Deeper than the brand ramp used on white: full-white 16pt text needs
-  /// 4.5:1, which the lighter greens could not carry. Worst stop here is
-  /// 4.74:1 for the label and 3.36:1 for the dimmed paisa.
-  static const headerTop = Color(0xFF04533D);
-  static const headerMid = Color(0xFF046A4E);
-  static const headerEnd = Color(0xFF058363);
+  /// The one loud accent: "today", the add button, progress. It only ever
+  /// carries [night] text, and is never text itself on a light surface.
+  static const lime = Color(0xFFD8F84E);
+
+  /// Near-black used for the hero, the nav bar and text on [lime].
+  static const night = Color(0xFF0B0D17);
+
+  /// Secondary text on [night] and on the dark hero.
+  static const onNightSoft = Color(0xFFC9CCDC);
+
+  // The month dial.
+  static const dialPast = Color(0xFF8C90FF);
+  static const dialPlanned = Color(0xFFFF9E5E);
 
   static const headerGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [headerTop, headerMid, headerEnd],
+    colors: [brandDark, brand],
   );
-
-  /// Solid fill for pills sitting on the header. A translucent white veil
-  /// left its label at 2.94:1; this carries white at 9.09:1.
-  static const headerPill = headerTop;
 
   /// Warning state on goals and budgets.
   static const warning = Color(0xFFE8743B);

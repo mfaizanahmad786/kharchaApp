@@ -8,7 +8,8 @@ import 'data/prefs/settings_store.dart';
 import 'providers/providers.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  // The splash stays until LockGateView knows what to show.
+  WidgetsFlutterBinding.ensureInitialized().deferFirstFrame();
 
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
@@ -24,6 +25,11 @@ Future<void> main() async {
 
   final database = await AppDatabase.open();
   final settings = await SettingsStore.create();
+  if (database.isNew) {
+    // Stored, so that leaving halfway through the welcome does not skip it.
+    await settings.setOnboarded(false);
+    await settings.setUserName('');
+  }
 
   runApp(
     ProviderScope(
